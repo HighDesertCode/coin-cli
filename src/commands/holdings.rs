@@ -51,27 +51,32 @@ struct Amount {
 }
 
 pub fn run() -> Result<()> {
-    let api_key: Key = load_key()?;
-    let portfolio_body: String = fetch(&api_key, ENDPOINT, &[])?;
+    let api_key = load_key()?;
 
-    let parsed = parse_portfolios(&portfolio_body)?;
+    // first, list Portfolios (GET /portfolios), to find the default portfolio's uuid
+    let portfolios_body = fetch(&api_key, ENDPOINT, &[])?;
+    let portfolios = parse_portfolios(&portfolios_body)?.portfolios;
+    let portfolio = find_portfolio(&portfolios)?;
 
-    let portfolio = find_portfolio(&parsed.portfolios)?;
-
+    // second, get Portfolio Breakdown (GET /portfolios/{uuid}), for the positions
     let breakdown_path = format!("{ENDPOINT}/{}", portfolio.uuid);
-
     let breakdown_body = fetch(&api_key, &breakdown_path, &[])?;
+    let breakdown = parse_breakdown(&breakdown_body)?.breakdown;
 
-    let breakdown = parse_breakdown(&breakdown_body)?;
+    // third, one row per stock, with its average cost from the matching spot position
+    for position in &breakdown.equity_positions {
+        let cost =
+            find_average_cost(&breakdown.spot_positions, &position.account_uuid).unwrap_or("-");
 
-    println!("{}", breakdown.breakdown.equity_positions.len());
-    println!("{}", breakdown.breakdown.spot_positions.len());
+        println!("{} {}", position.cbrn, cost);
+    }
 
     Ok(())
 }
 
+// reusable API fetch function for 3 different network calls
 fn fetch(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<String> {
-    let response = send_request(api_key, path, params)?;
+    let response = send_request(&api_key, path, params)?;
 
     let status = response.status();
     let body = response.text()?;
@@ -102,4 +107,15 @@ fn find_portfolio(portfolios: &[Portfolio]) -> Result<&Portfolio> {
         .iter()
         .find(|p| p.kind == "DEFAULT" && !p.deleted)
         .context("no default portfolio found")
+}
+
+fn find_average_cost<'a>(
+    spot_positions: &'a [SpotPosition],
+    account_uuid: &str,
+) -> Option<&'a str> {
+    spot_positions
+        .iter()
+        .find(|s| s.account_uuid == account_uuid)
+        .and_then(|s| s.average_entry_price.as_ref())
+        .map(|a| a.value.as_str())
 }
