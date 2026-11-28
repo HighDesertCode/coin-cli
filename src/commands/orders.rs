@@ -57,9 +57,9 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
     let body = response.text()?;
 
     if status.is_success() {
-        let response = parse_orders(&body)?;
+        let parsed = parse_orders(&body)?;
 
-        let mut orders = response.orders;
+        let mut orders = parsed.orders;
 
         // ticker flag
         if let Some(ticker) = ticker {
@@ -67,7 +67,7 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
         }
 
         if orders.is_empty() {
-            if response.has_next {
+            if parsed.has_next {
                 println!(
                     "No matching orders among those fetched.\nMore orders exist; try a higher --limit."
                 );
@@ -77,7 +77,7 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
         } else {
             build_table(&orders);
 
-            if response.has_next {
+            if parsed.has_next {
                 println!("More orders exist than are shown.");
             }
         }
@@ -142,16 +142,16 @@ mod tests {
     fn parses_orders_response() {
         let body = include_str!("../../tests/fixtures/orders.json");
 
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        assert_eq!(response.orders.len(), 2);
-        assert_eq!(response.orders[0].side, "BUY");
-        assert_eq!(response.orders[0].filled_size, "2");
+        assert_eq!(parsed.orders.len(), 2);
+        assert_eq!(parsed.orders[0].side, "BUY");
+        assert_eq!(parsed.orders[0].filled_size, "2");
         assert_eq!(
-            response.orders[1].product_details.equity_details.ticker,
+            parsed.orders[1].product_details.equity_details.ticker,
             "GLOBX"
         );
-        assert!(!response.has_next);
+        assert!(!parsed.has_next);
     }
 
     #[test]
@@ -166,24 +166,24 @@ mod tests {
 
     #[test]
     fn parses_an_empty_order_list() {
-        let response = parse_orders(r#"{ "orders": [], "has_next": false }"#).unwrap();
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": false }"#).unwrap();
 
-        assert!(response.orders.is_empty());
+        assert!(parsed.orders.is_empty());
     }
 
     #[test]
     fn reads_has_next_when_more_orders_exist() {
-        let response = parse_orders(r#"{ "orders": [], "has_next": true }"#).unwrap();
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": true }"#).unwrap();
 
-        assert!(response.has_next);
+        assert!(parsed.has_next);
     }
 
     #[test]
     fn filter_by_ticker_keeps_matching_orders() {
         let body = include_str!("../../tests/fixtures/orders.json");
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        let orders = filter_by_ticker(response.orders, "ACME");
+        let orders = filter_by_ticker(parsed.orders, "ACME");
 
         assert_eq!(orders.len(), 1);
         assert_eq!(orders[0].product_details.equity_details.ticker, "ACME");
@@ -192,9 +192,9 @@ mod tests {
     #[test]
     fn filter_by_ticker_ignores_case() {
         let body = include_str!("../../tests/fixtures/orders.json");
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        let orders = filter_by_ticker(response.orders, "globx");
+        let orders = filter_by_ticker(parsed.orders, "globx");
 
         assert_eq!(orders.len(), 1);
     }
@@ -202,9 +202,9 @@ mod tests {
     #[test]
     fn filter_by_ticker_returns_nothing_for_an_unknown_ticker() {
         let body = include_str!("../../tests/fixtures/orders.json");
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        let orders = filter_by_ticker(response.orders, "ZZZZ");
+        let orders = filter_by_ticker(parsed.orders, "ZZZZ");
 
         assert!(orders.is_empty());
     }
