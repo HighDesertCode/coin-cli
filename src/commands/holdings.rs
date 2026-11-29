@@ -119,3 +119,15 @@ fn find_average_cost<'a>(
         .and_then(|s| s.average_entry_price.as_ref())
         .map(|a| a.value.as_str())
 }
+
+fn find_ticker<'a>() {
+    
+}
+
+fn format_price(raw: &str) -> Result<String> {
+    let price: f64 = raw
+        .parse()
+        .with_context(|| format!("invalid price: {raw}"))?;
+
+    Ok(format!("${price:.2}"))
+}
