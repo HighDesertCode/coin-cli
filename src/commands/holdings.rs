@@ -50,6 +50,11 @@ struct Amount {
     value: String,
 }
 
+struct HoldingsRow {
+    ticker: String,
+    cost: String,
+}
+
 pub fn run() -> Result<()> {
     let api_key = load_key()?;
 
@@ -72,6 +77,17 @@ pub fn run() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn build_table(holdings: &[HoldingsRow]) {
+    let mut table = Table::new();
+    table.set_header(vec!["Ticker", "Cost"]);
+
+    for holding in holdings {
+        table.add_row(vec![&holding.ticker, &holding.cost]);
+    }
+
+    println!("{table}");
 }
 
 // reusable API fetch function for 3 different network calls
