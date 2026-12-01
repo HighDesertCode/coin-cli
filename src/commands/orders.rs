@@ -6,37 +6,39 @@ use crate::cli::Side;
 use crate::client::send_request;
 use crate::keystore::load_key;
 
-const ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
-const QUERY: (&str, &str) = ("product_type", "EQUITY");
+pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
+pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
 
 #[derive(Deserialize)]
-struct OrdersResponse {
-    has_next: bool,
-    orders: Vec<Order>,
+pub(crate) struct OrdersResponse {
+    pub(crate) has_next: bool,
+    pub(crate) cursor: String,
+    pub(crate) orders: Vec<Order>,
 }
 
 #[derive(Deserialize)]
-struct Order {
+pub(crate) struct Order {
     side: String,
     filled_value: String,
     filled_size: String,
     created_time: String,
     #[serde(rename = "order_type")]
     typing: String,
-    product_details: ProductDetails,
+    pub(crate) product_details: ProductDetails,
 }
 
 #[derive(Deserialize)]
-struct ProductDetails {
-    equity_details: EquityDetails,
+pub(crate) struct ProductDetails {
+    pub(crate) equity_details: EquityDetails,
 }
 
 #[derive(Deserialize)]
-struct EquityDetails {
-    ticker: String,
+pub(crate) struct EquityDetails {
+    pub(crate) ticker: String,
+    pub(crate) base_cbrn: String,
 }
 
-pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()> {
+pub(crate) fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()> {
     let mut params: Vec<(&str, &str)> = Vec::new();
 
     params.push(QUERY);
@@ -51,7 +53,7 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
     }
 
     let api_key = load_key()?;
-    let response = send_request(&api_key, ENDPOINT, &params)?;
+    let response = send_request(&api_key, ORDERS_ENDPOINT, &params)?;
 
     let status = response.status();
     let body = response.text()?;
@@ -82,13 +84,13 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
             }
         }
     } else {
-        bail!("GET {ENDPOINT} failed with {status}\nresponse body: {body}");
+        bail!("GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}");
     }
 
     Ok(())
 }
 
-fn parse_orders(body: &str) -> Result<OrdersResponse> {
+pub(crate) fn parse_orders(body: &str) -> Result<OrdersResponse> {
     let response: OrdersResponse =
         serde_json::from_str(body).context("failed to parse the orders response")?;
 
@@ -166,14 +168,14 @@ mod tests {
 
     #[test]
     fn parses_an_empty_order_list() {
-        let parsed = parse_orders(r#"{ "orders": [], "has_next": false }"#).unwrap();
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": false, "cursor": "" }"#).unwrap();
 
         assert!(parsed.orders.is_empty());
     }
 
     #[test]
     fn reads_has_next_when_more_orders_exist() {
-        let parsed = parse_orders(r#"{ "orders": [], "has_next": true }"#).unwrap();
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": true, "cursor": "" }"#).unwrap();
 
         assert!(parsed.has_next);
     }
