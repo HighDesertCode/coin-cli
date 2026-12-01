@@ -22,7 +22,7 @@ pub enum Command {
         force: bool,
     },
 
-    /// Display table of current holdings
+    /// List equity holdings with average cost
     Holdings,
 
     /// List equity orders from the account
