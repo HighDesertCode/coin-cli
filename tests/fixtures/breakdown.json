@@ -1,0 +1,62 @@
+{
+  "breakdown": {
+    "portfolio": {
+      "name": "Default",
+      "uuid": "portfolio-default",
+      "type": "DEFAULT",
+      "deleted": false
+    },
+    "equity_positions": [
+      {
+        "cbrn": "v1:equity:::acme:",
+        "account_uuid": "account-acme",
+        "total_balance_equity": { "value": "2", "currency": "v1:equity:::acme:" },
+        "total_balance_fiat": { "value": "401.00", "currency": "USD" },
+        "cost_basis": null,
+        "average_entry_price": null,
+        "unrealized_pnl": null
+      },
+      {
+        "cbrn": "v1:equity:::globx:",
+        "account_uuid": "account-globx",
+        "total_balance_equity": { "value": "0.5", "currency": "v1:equity:::globx:" },
+        "total_balance_fiat": { "value": "37.50", "currency": "USD" },
+        "cost_basis": null,
+        "average_entry_price": null,
+        "unrealized_pnl": null
+      },
+      {
+        "cbrn": "v1:equity:::initech:",
+        "account_uuid": "account-initech",
+        "total_balance_equity": { "value": "10", "currency": "v1:equity:::initech:" },
+        "total_balance_fiat": { "value": "120.00", "currency": "USD" },
+        "cost_basis": null,
+        "average_entry_price": null,
+        "unrealized_pnl": null
+      }
+    ],
+    "spot_positions": [
+      {
+        "asset": "",
+        "account_uuid": "account-acme",
+        "account_type": "ACCOUNT_TYPE_CCM_EQUITY",
+        "total_balance_fiat": 401.00,
+        "average_entry_price": { "value": "200.25", "currency": "USD" }
+      },
+      {
+        "asset": "",
+        "account_uuid": "account-globx",
+        "account_type": "ACCOUNT_TYPE_CCM_EQUITY",
+        "total_balance_fiat": 37.50,
+        "average_entry_price": { "value": "75", "currency": "USD" }
+      },
+      {
+        "asset": "BTC",
+        "account_uuid": "account-btc",
+        "account_type": "ACCOUNT_TYPE_WALLET",
+        "total_balance_fiat": 30.00,
+        "average_entry_price": { "value": "60000", "currency": "USD" }
+      }
+    ]
+  }
+}

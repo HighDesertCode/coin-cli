@@ -219,3 +219,155 @@ fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, Strin
 
     Ok(tickers)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_price_with_two_decimals() {
+        assert_eq!(format_price("153.7275").unwrap(), "$153.73");
+        assert_eq!(format_price("4").unwrap(), "$4.00");
+    }
+
+    #[test]
+    fn rejects_a_price_that_is_not_a_number() {
+        let err = format_price("abc").err().unwrap();
+
+        assert!(err.to_string().contains("invalid price: abc"));
+    }
+
+    #[test]
+    fn parses_portfolios_response() {
+        let body = include_str!("../../tests/fixtures/portfolios.json");
+        let parsed = parse_portfolios(body).unwrap();
+
+        assert_eq!(parsed.portfolios.len(), 3);
+        assert_eq!(parsed.portfolios[2].uuid, "portfolio-default");
+        assert_eq!(parsed.portfolios[2].kind, "DEFAULT");
+    }
+
+    #[test]
+    fn rejects_invalid_portfolios_response() {
+        let err = parse_portfolios("this is invalid json").err().unwrap();
+
+        assert!(
+            err.to_string()
+                .contains("failed to parse the portfolios response")
+        );
+    }
+
+    #[test]
+    fn finds_the_default_portfolio() {
+        let body = include_str!("../../tests/fixtures/portfolios.json");
+        let parsed = parse_portfolios(body).unwrap();
+
+        let portfolio = find_portfolio(&parsed.portfolios).unwrap();
+
+        assert_eq!(portfolio.uuid, "portfolio-default");
+    }
+
+    #[test]
+    fn errors_when_there_is_no_default_portfolio() {
+        let body = r#"{ "portfolios": [
+            { "uuid": "portfolio-deleted", "type": "DEFAULT", "deleted": true },
+            { "uuid": "portfolio-trading", "type": "CONSUMER", "deleted": false }
+        ] }"#;
+        let parsed = parse_portfolios(body).unwrap();
+
+        let err = find_portfolio(&parsed.portfolios).err().unwrap();
+
+        assert!(err.to_string().contains("no default portfolio found"));
+    }
+
+    #[test]
+    fn parses_breakdown_response() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        assert_eq!(breakdown.equity_positions.len(), 3);
+        assert_eq!(breakdown.spot_positions.len(), 3);
+        assert_eq!(breakdown.equity_positions[0].cbrn, "v1:equity:::acme:");
+        assert_eq!(
+            breakdown.equity_positions[1].total_balance_equity.value,
+            "0.5"
+        );
+    }
+
+    #[test]
+    fn finds_average_cost_by_account_uuid() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let cost = find_average_cost(&breakdown.spot_positions, "account-acme");
+
+        assert_eq!(cost, Some("200.25"));
+    }
+
+    #[test]
+    fn average_cost_is_none_without_a_matching_spot_position() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let cost = find_average_cost(&breakdown.spot_positions, "account-initech");
+
+        assert!(cost.is_none());
+    }
+
+    #[test]
+    fn average_cost_is_none_when_the_price_is_null() {
+        let body = r#"{ "breakdown": {
+        "equity_positions": [],
+        "spot_positions": [
+            { "account_uuid": "account-acme", "average_entry_price": null }
+        ]
+    } }"#;
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let cost = find_average_cost(&breakdown.spot_positions, "account-acme");
+
+        assert!(cost.is_none());
+    }
+
+    #[test]
+    fn collects_a_ticker_for_each_cbrn() {
+        let body = include_str!("../../tests/fixtures/orders.json");
+        let parsed = parse_orders(body).unwrap();
+        let mut tickers = HashMap::new();
+
+        collect_tickers(&parsed.orders, &mut tickers);
+
+        assert_eq!(tickers.len(), 2);
+        assert_eq!(
+            tickers.get("v1:equity:::acme:").map(String::as_str),
+            Some("ACME")
+        );
+        assert_eq!(
+            tickers.get("v1:equity:::globx:").map(String::as_str),
+            Some("GLOBX")
+        );
+    }
+
+    #[test]
+    fn keeps_the_first_ticker_for_a_repeated_cbrn() {
+        let body = r#"{ "has_next": false, "cursor": "", "orders": [
+            { "side": "BUY", "filled_value": "10", "filled_size": "1",
+            "created_time": "2026-01-02T00:00:00Z", "order_type": "MARKET",
+            "product_details": { "equity_details": { "ticker": "FIRST", "base_cbrn": "v1:equity:::same:" } } },
+            { "side": "BUY", "filled_value": "10", "filled_size": "1",
+            "created_time": "2026-01-01T00:00:00Z", "order_type": "MARKET",
+            "product_details": { "equity_details": { "ticker": "SECOND", "base_cbrn": "v1:equity:::same:" } } }
+        ] }"#;
+        let parsed = parse_orders(body).unwrap();
+        let mut tickers = HashMap::new();
+
+        collect_tickers(&parsed.orders, &mut tickers);
+
+        assert_eq!(tickers.len(), 1);
+        assert_eq!(
+            tickers.get("v1:equity:::same:").map(String::as_str),
+            Some("FIRST")
+        );
+    }
+}

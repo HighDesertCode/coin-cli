@@ -11,7 +11,7 @@
       "product_type": "EQUITY",
       "product_details": {
         "equity_details": {
-          "base_cbrn": "",
+          "base_cbrn": "v1:equity:::acme:",
           "ticker": "ACME",
           "quote_id": "USD"
         }
@@ -28,7 +28,7 @@
       "product_type": "EQUITY",
       "product_details": {
         "equity_details": {
-          "base_cbrn": "",
+          "base_cbrn": "v1:equity:::globx:",
           "ticker": "GLOBX",
           "quote_id": "USD"
         }
