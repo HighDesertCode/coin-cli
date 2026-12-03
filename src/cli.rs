@@ -22,6 +22,9 @@ pub enum Command {
         force: bool,
     },
 
+    /// List equity holdings with average cost
+    Holdings,
+
     /// List equity orders from the account
     Orders {
         /// Maximum number of orders to show

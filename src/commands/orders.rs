@@ -6,37 +6,41 @@ use crate::cli::Side;
 use crate::client::send_request;
 use crate::keystore::load_key;
 
-const ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
-const QUERY: (&str, &str) = ("product_type", "EQUITY");
+pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
+pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
 
 #[derive(Deserialize)]
-struct OrdersResponse {
-    has_next: bool,
-    orders: Vec<Order>,
+pub(crate) struct OrdersResponse {
+    pub(crate) orders: Vec<Order>,
+    pub(crate) has_next: bool,
+
+    #[serde(default)]
+    pub(crate) cursor: String,
 }
 
 #[derive(Deserialize)]
-struct Order {
+pub(crate) struct Order {
     side: String,
     filled_value: String,
     filled_size: String,
     created_time: String,
     #[serde(rename = "order_type")]
     typing: String,
-    product_details: ProductDetails,
+    pub(crate) product_details: ProductDetails,
 }
 
 #[derive(Deserialize)]
-struct ProductDetails {
-    equity_details: EquityDetails,
+pub(crate) struct ProductDetails {
+    pub(crate) equity_details: EquityDetails,
 }
 
 #[derive(Deserialize)]
-struct EquityDetails {
-    ticker: String,
+pub(crate) struct EquityDetails {
+    pub(crate) ticker: String,
+    pub(crate) base_cbrn: String,
 }
 
-pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()> {
+pub(crate) fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()> {
     let mut params: Vec<(&str, &str)> = Vec::new();
 
     params.push(QUERY);
@@ -51,15 +55,15 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
     }
 
     let api_key = load_key()?;
-    let response = send_request(&api_key, ENDPOINT, &params)?;
+    let response = send_request(&api_key, ORDERS_ENDPOINT, &params)?;
 
     let status = response.status();
     let body = response.text()?;
 
     if status.is_success() {
-        let response = parse_orders(&body)?;
+        let parsed = parse_orders(&body)?;
 
-        let mut orders = response.orders;
+        let mut orders = parsed.orders;
 
         // ticker flag
         if let Some(ticker) = ticker {
@@ -67,7 +71,7 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
         }
 
         if orders.is_empty() {
-            if response.has_next {
+            if parsed.has_next {
                 println!(
                     "No matching orders among those fetched.\nMore orders exist; try a higher --limit."
                 );
@@ -77,18 +81,18 @@ pub fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()>
         } else {
             build_table(&orders);
 
-            if response.has_next {
+            if parsed.has_next {
                 println!("More orders exist than are shown.");
             }
         }
     } else {
-        bail!("GET {ENDPOINT} failed with {status}\nresponse body: {body}");
+        bail!("GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}");
     }
 
     Ok(())
 }
 
-fn parse_orders(body: &str) -> Result<OrdersResponse> {
+pub(crate) fn parse_orders(body: &str) -> Result<OrdersResponse> {
     let response: OrdersResponse =
         serde_json::from_str(body).context("failed to parse the orders response")?;
 
@@ -142,16 +146,16 @@ mod tests {
     fn parses_orders_response() {
         let body = include_str!("../../tests/fixtures/orders.json");
 
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        assert_eq!(response.orders.len(), 2);
-        assert_eq!(response.orders[0].side, "BUY");
-        assert_eq!(response.orders[0].filled_size, "2");
+        assert_eq!(parsed.orders.len(), 2);
+        assert_eq!(parsed.orders[0].side, "BUY");
+        assert_eq!(parsed.orders[0].filled_size, "2");
         assert_eq!(
-            response.orders[1].product_details.equity_details.ticker,
+            parsed.orders[1].product_details.equity_details.ticker,
             "GLOBX"
         );
-        assert!(!response.has_next);
+        assert!(!parsed.has_next);
     }
 
     #[test]
@@ -166,24 +170,31 @@ mod tests {
 
     #[test]
     fn parses_an_empty_order_list() {
-        let response = parse_orders(r#"{ "orders": [], "has_next": false }"#).unwrap();
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": false, "cursor": "" }"#).unwrap();
 
-        assert!(response.orders.is_empty());
+        assert!(parsed.orders.is_empty());
     }
 
     #[test]
     fn reads_has_next_when_more_orders_exist() {
-        let response = parse_orders(r#"{ "orders": [], "has_next": true }"#).unwrap();
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": true, "cursor": "" }"#).unwrap();
 
-        assert!(response.has_next);
+        assert!(parsed.has_next);
+    }
+
+    #[test]
+    fn parses_a_response_without_a_cursor() {
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": false }"#).unwrap();
+
+        assert_eq!(parsed.cursor, "");
     }
 
     #[test]
     fn filter_by_ticker_keeps_matching_orders() {
         let body = include_str!("../../tests/fixtures/orders.json");
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        let orders = filter_by_ticker(response.orders, "ACME");
+        let orders = filter_by_ticker(parsed.orders, "ACME");
 
         assert_eq!(orders.len(), 1);
         assert_eq!(orders[0].product_details.equity_details.ticker, "ACME");
@@ -192,9 +203,9 @@ mod tests {
     #[test]
     fn filter_by_ticker_ignores_case() {
         let body = include_str!("../../tests/fixtures/orders.json");
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        let orders = filter_by_ticker(response.orders, "globx");
+        let orders = filter_by_ticker(parsed.orders, "globx");
 
         assert_eq!(orders.len(), 1);
     }
@@ -202,9 +213,9 @@ mod tests {
     #[test]
     fn filter_by_ticker_returns_nothing_for_an_unknown_ticker() {
         let body = include_str!("../../tests/fixtures/orders.json");
-        let response = parse_orders(body).unwrap();
+        let parsed = parse_orders(body).unwrap();
 
-        let orders = filter_by_ticker(response.orders, "ZZZZ");
+        let orders = filter_by_ticker(parsed.orders, "ZZZZ");
 
         assert!(orders.is_empty());
     }

@@ -1,0 +1,22 @@
+{
+  "portfolios": [
+    {
+      "name": "Old",
+      "uuid": "portfolio-deleted",
+      "type": "DEFAULT",
+      "deleted": true
+    },
+    {
+      "name": "Trading",
+      "uuid": "portfolio-trading",
+      "type": "CONSUMER",
+      "deleted": false
+    },
+    {
+      "name": "Default",
+      "uuid": "portfolio-default",
+      "type": "DEFAULT",
+      "deleted": false
+    }
+  ]
+}

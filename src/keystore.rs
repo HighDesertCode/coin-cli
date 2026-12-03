@@ -75,7 +75,7 @@ fn write_key(dest: &Path, content: &str, force: bool) -> Result<()> {
     Ok(())
 }
 
-pub fn load_key() -> Result<Key> {
+pub(crate) fn load_key() -> Result<Key> {
     let path = config_path()?;
 
     let content = fs::read_to_string(&path).with_context(|| {

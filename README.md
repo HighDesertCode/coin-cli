@@ -14,6 +14,8 @@ This is an unofficial tool and isn't affiliated with or endorsed by Coinbase.
 ## Overview
 Review the following for install, setup, and usage.
 
+View more detailed [documentation](https://coin-cli.highdesertcode.io/documentation).
+
 ### Install
 Requires Rust 1.88 or newer.
 
@@ -43,5 +45,7 @@ Run `coin --help` in the terminal to get more information on how to use the tool
 #### Commands
 * `auth`
     * Save the API key downloaded from Coinbase
+* `holdings`
+    * View equity holdings with average cost
 * `orders`
     * View historical orders

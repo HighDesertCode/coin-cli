@@ -1,0 +1,383 @@
+use anyhow::{Context, Result, bail};
+use comfy_table::Table;
+use serde::Deserialize;
+use std::collections::HashMap;
+
+use crate::client::{Key, send_request};
+use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
+use crate::keystore::load_key;
+
+const PAGE_SIZE: &str = "1000";
+const HOLDINGS_ENDPOINT: &str = "/api/v3/brokerage/portfolios";
+
+#[derive(Deserialize)]
+struct BreakdownResponse {
+    breakdown: Breakdown,
+}
+
+#[derive(Deserialize)]
+struct Breakdown {
+    equity_positions: Vec<EquityPosition>,
+    spot_positions: Vec<SpotPosition>,
+}
+
+#[derive(Deserialize)]
+struct PortfoliosResponse {
+    portfolios: Vec<Portfolio>,
+}
+
+#[derive(Deserialize)]
+struct Portfolio {
+    uuid: String,
+    deleted: bool,
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+#[derive(Deserialize)]
+struct EquityPosition {
+    cbrn: String,
+    account_uuid: String,
+    total_balance_equity: Amount,
+    total_balance_fiat: Amount,
+}
+
+#[derive(Deserialize)]
+struct SpotPosition {
+    account_uuid: String,
+    average_entry_price: Option<Amount>,
+}
+
+#[derive(Deserialize)]
+struct Amount {
+    value: String,
+}
+
+struct HoldingsRow {
+    ticker: String,
+    cost: String,
+    shares: String,
+    value: String,
+}
+
+pub fn run() -> Result<()> {
+    let api_key = load_key()?;
+
+    // first, list Portfolios (GET /portfolios), to find the default portfolio's uuid
+    let portfolios_body = fetch(&api_key, HOLDINGS_ENDPOINT, &[])?;
+    let portfolios = parse_portfolios(&portfolios_body)?.portfolios;
+    let portfolio = find_portfolio(&portfolios)?;
+
+    // second, get Portfolio Breakdown (GET /portfolios/{uuid}), for the positions
+    let breakdown_path = format!("{HOLDINGS_ENDPOINT}/{}", portfolio.uuid);
+    let breakdown_body = fetch(&api_key, &breakdown_path, &[])?;
+    let breakdown = parse_breakdown(&breakdown_body)?.breakdown;
+
+    // third, fetch orders page by page → cbrn → ticker map
+    let needed: Vec<&str> = breakdown
+        .equity_positions
+        .iter()
+        .map(|position| position.cbrn.as_str())
+        .collect();
+    let tickers = fetch_tickers(&api_key, &needed)?;
+
+    // fourth, one row per holding
+    let mut rows: Vec<HoldingsRow> = Vec::new();
+
+    for holding in &breakdown.equity_positions {
+        let ticker = tickers.get(&holding.cbrn).map_or("-", String::as_str);
+
+        let cost = match find_average_cost(&breakdown.spot_positions, &holding.account_uuid) {
+            Some(raw) => format_price(raw)?,
+            None => "-".to_string(),
+        };
+
+        let shares = holding.total_balance_equity.value.clone();
+
+        let value = format_price(&holding.total_balance_fiat.value)?;
+
+        rows.push(HoldingsRow {
+            ticker: ticker.to_string(),
+            cost,
+            shares,
+            value,
+        });
+    }
+
+    if rows.is_empty() {
+        println!("No holdings to show");
+    } else {
+        build_table(&rows);
+    }
+
+    Ok(())
+}
+
+fn build_table(holdings: &[HoldingsRow]) {
+    let mut table = Table::new();
+    table.set_header(vec!["Ticker", "Cost", "Shares", "Value"]);
+
+    for holding in holdings {
+        table.add_row(vec![
+            &holding.ticker,
+            &holding.cost,
+            &holding.shares,
+            &holding.value,
+        ]);
+    }
+
+    println!("{table}");
+}
+
+// reusable API fetch function for 3 different network calls
+fn fetch(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<String> {
+    let response = send_request(api_key, path, params)?;
+
+    let status = response.status();
+    let body = response.text()?;
+
+    if status.is_success() {
+        Ok(body)
+    } else {
+        bail!("GET {path} failed with {status}\nresponse body: {body}")
+    }
+}
+
+fn parse_breakdown(body: &str) -> Result<BreakdownResponse> {
+    let response: BreakdownResponse =
+        serde_json::from_str(body).context("failed to parse the breakdown response")?;
+
+    Ok(response)
+}
+
+fn parse_portfolios(body: &str) -> Result<PortfoliosResponse> {
+    let response: PortfoliosResponse =
+        serde_json::from_str(body).context("failed to parse the portfolios response")?;
+
+    Ok(response)
+}
+
+fn find_portfolio(portfolios: &[Portfolio]) -> Result<&Portfolio> {
+    portfolios
+        .iter()
+        .find(|p| p.kind == "DEFAULT" && !p.deleted)
+        .context("no default portfolio found")
+}
+
+fn find_average_cost<'a>(
+    spot_positions: &'a [SpotPosition],
+    account_uuid: &str,
+) -> Option<&'a str> {
+    spot_positions
+        .iter()
+        .find(|s| s.account_uuid == account_uuid)
+        .and_then(|s| s.average_entry_price.as_ref())
+        .map(|a| a.value.as_str())
+}
+
+fn format_price(raw: &str) -> Result<String> {
+    let price: f64 = raw
+        .parse()
+        .with_context(|| format!("invalid price: {raw}"))?;
+
+    Ok(format!("${price:.2}"))
+}
+
+fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
+    for order in orders {
+        let ticker = &order.product_details.equity_details.ticker;
+        let cbrn = &order.product_details.equity_details.base_cbrn;
+
+        tickers
+            .entry(cbrn.clone())
+            .or_insert_with(|| ticker.clone());
+    }
+}
+
+fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, String>> {
+    let mut tickers = HashMap::new();
+    let mut cursor = String::new();
+
+    if needed.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    loop {
+        let mut params = vec![("limit", PAGE_SIZE), QUERY];
+        if !cursor.is_empty() {
+            params.push(("cursor", cursor.as_str()));
+        }
+
+        let body = fetch(api_key, ORDERS_ENDPOINT, &params)?;
+        let parsed = parse_orders(&body)?;
+
+        collect_tickers(&parsed.orders, &mut tickers);
+
+        let found_all = needed.iter().all(|id| tickers.contains_key(*id));
+        if found_all || !parsed.has_next {
+            break;
+        }
+
+        if parsed.cursor.is_empty() || parsed.cursor == cursor {
+            bail!(
+                "ticker lookup stopped: orders API reported more pages but returned no new cursor"
+            );
+        }
+
+        cursor = parsed.cursor;
+    }
+
+    Ok(tickers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_price_with_two_decimals() {
+        assert_eq!(format_price("153.7275").unwrap(), "$153.73");
+        assert_eq!(format_price("4").unwrap(), "$4.00");
+    }
+
+    #[test]
+    fn rejects_a_price_that_is_not_a_number() {
+        let err = format_price("abc").err().unwrap();
+
+        assert!(err.to_string().contains("invalid price: abc"));
+    }
+
+    #[test]
+    fn parses_portfolios_response() {
+        let body = include_str!("../../tests/fixtures/portfolios.json");
+        let parsed = parse_portfolios(body).unwrap();
+
+        assert_eq!(parsed.portfolios.len(), 3);
+        assert_eq!(parsed.portfolios[2].uuid, "portfolio-default");
+        assert_eq!(parsed.portfolios[2].kind, "DEFAULT");
+    }
+
+    #[test]
+    fn rejects_invalid_portfolios_response() {
+        let err = parse_portfolios("this is invalid json").err().unwrap();
+
+        assert!(
+            err.to_string()
+                .contains("failed to parse the portfolios response")
+        );
+    }
+
+    #[test]
+    fn finds_the_default_portfolio() {
+        let body = include_str!("../../tests/fixtures/portfolios.json");
+        let parsed = parse_portfolios(body).unwrap();
+
+        let portfolio = find_portfolio(&parsed.portfolios).unwrap();
+
+        assert_eq!(portfolio.uuid, "portfolio-default");
+    }
+
+    #[test]
+    fn errors_when_there_is_no_default_portfolio() {
+        let body = r#"{ "portfolios": [
+            { "uuid": "portfolio-deleted", "type": "DEFAULT", "deleted": true },
+            { "uuid": "portfolio-trading", "type": "CONSUMER", "deleted": false }
+        ] }"#;
+        let parsed = parse_portfolios(body).unwrap();
+
+        let err = find_portfolio(&parsed.portfolios).err().unwrap();
+
+        assert!(err.to_string().contains("no default portfolio found"));
+    }
+
+    #[test]
+    fn parses_breakdown_response() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        assert_eq!(breakdown.equity_positions.len(), 3);
+        assert_eq!(breakdown.spot_positions.len(), 3);
+        assert_eq!(breakdown.equity_positions[0].cbrn, "v1:equity:::acme:");
+        assert_eq!(
+            breakdown.equity_positions[1].total_balance_equity.value,
+            "0.5"
+        );
+    }
+
+    #[test]
+    fn finds_average_cost_by_account_uuid() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let cost = find_average_cost(&breakdown.spot_positions, "account-acme");
+
+        assert_eq!(cost, Some("200.25"));
+    }
+
+    #[test]
+    fn average_cost_is_none_without_a_matching_spot_position() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let cost = find_average_cost(&breakdown.spot_positions, "account-initech");
+
+        assert!(cost.is_none());
+    }
+
+    #[test]
+    fn average_cost_is_none_when_the_price_is_null() {
+        let body = r#"{ "breakdown": {
+        "equity_positions": [],
+        "spot_positions": [
+            { "account_uuid": "account-acme", "average_entry_price": null }
+        ]
+    } }"#;
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let cost = find_average_cost(&breakdown.spot_positions, "account-acme");
+
+        assert!(cost.is_none());
+    }
+
+    #[test]
+    fn collects_a_ticker_for_each_cbrn() {
+        let body = include_str!("../../tests/fixtures/orders.json");
+        let parsed = parse_orders(body).unwrap();
+        let mut tickers = HashMap::new();
+
+        collect_tickers(&parsed.orders, &mut tickers);
+
+        assert_eq!(tickers.len(), 2);
+        assert_eq!(
+            tickers.get("v1:equity:::acme:").map(String::as_str),
+            Some("ACME")
+        );
+        assert_eq!(
+            tickers.get("v1:equity:::globx:").map(String::as_str),
+            Some("GLOBX")
+        );
+    }
+
+    #[test]
+    fn keeps_the_first_ticker_for_a_repeated_cbrn() {
+        let body = r#"{ "has_next": false, "cursor": "", "orders": [
+            { "side": "BUY", "filled_value": "10", "filled_size": "1",
+            "created_time": "2026-01-02T00:00:00Z", "order_type": "MARKET",
+            "product_details": { "equity_details": { "ticker": "FIRST", "base_cbrn": "v1:equity:::same:" } } },
+            { "side": "BUY", "filled_value": "10", "filled_size": "1",
+            "created_time": "2026-01-01T00:00:00Z", "order_type": "MARKET",
+            "product_details": { "equity_details": { "ticker": "SECOND", "base_cbrn": "v1:equity:::same:" } } }
+        ] }"#;
+        let parsed = parse_orders(body).unwrap();
+        let mut tickers = HashMap::new();
+
+        collect_tickers(&parsed.orders, &mut tickers);
+
+        assert_eq!(tickers.len(), 1);
+        assert_eq!(
+            tickers.get("v1:equity:::same:").map(String::as_str),
+            Some("FIRST")
+        );
+    }
+}
