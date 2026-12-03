@@ -198,6 +198,10 @@ fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, Strin
     let mut tickers = HashMap::new();
     let mut cursor = String::new();
 
+    if needed.is_empty() {
+        return Ok(HashMap::new());
+    }
+
     loop {
         let mut params = vec![("limit", PAGE_SIZE), QUERY];
         if !cursor.is_empty() {
@@ -212,6 +216,12 @@ fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, Strin
         let found_all = needed.iter().all(|id| tickers.contains_key(*id));
         if found_all || !parsed.has_next {
             break;
+        }
+
+        if parsed.cursor.is_empty() || parsed.cursor == cursor {
+            bail!(
+                "ticker lookup stopped: orders API reported more pages but returned no new cursor"
+            );
         }
 
         cursor = parsed.cursor;
