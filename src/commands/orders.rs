@@ -11,9 +11,11 @@ pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
 
 #[derive(Deserialize)]
 pub(crate) struct OrdersResponse {
-    pub(crate) has_next: bool,
-    pub(crate) cursor: String,
     pub(crate) orders: Vec<Order>,
+    pub(crate) has_next: bool,
+
+    #[serde(default)]
+    pub(crate) cursor: String,
 }
 
 #[derive(Deserialize)]
@@ -178,6 +180,13 @@ mod tests {
         let parsed = parse_orders(r#"{ "orders": [], "has_next": true, "cursor": "" }"#).unwrap();
 
         assert!(parsed.has_next);
+    }
+
+    #[test]
+    fn parses_a_response_without_a_cursor() {
+        let parsed = parse_orders(r#"{ "orders": [], "has_next": false }"#).unwrap();
+
+        assert_eq!(parsed.cursor, "");
     }
 
     #[test]
