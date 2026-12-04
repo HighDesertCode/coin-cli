@@ -2,6 +2,7 @@ mod cli;
 mod client;
 mod commands;
 mod keystore;
+mod style;
 
 fn main() -> anyhow::Result<()> {
     let cli = <cli::Cli as clap::Parser>::parse();
