@@ -1,10 +1,11 @@
 use anyhow::{Context, Result, bail};
-use comfy_table::Table;
+use comfy_table::{Cell, Color, Table};
 use serde::Deserialize;
 
 use crate::cli::Side;
 use crate::client::send_request;
 use crate::keystore::load_key;
+use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, table_headers};
 
 pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
 pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
@@ -101,22 +102,30 @@ pub(crate) fn parse_orders(body: &str) -> Result<OrdersResponse> {
 
 fn build_table(orders: &[Order]) {
     let mut table = Table::new();
-    table.set_header(vec![
-        "Side", "Ticker", "Shares", "Amount", "Type", "DateTime",
-    ]);
+
+    table.load_style(TABLE_STYLE).set_header(table_headers(&[
+        "SIDE", "TICKER", "SHARES", "AMOUNT", "TYPE", "DATETIME",
+    ]));
 
     for order in orders {
         let ticker = order.product_details.equity_details.ticker.as_str();
+        let side_color = match order.side.as_str() {
+            "BUY" => Color::Green,
+            "SELL" => Color::Red,
+            _ => Color::Reset,
+        };
 
         table.add_row(vec![
-            order.side.as_str(),
-            ticker,
-            order.filled_size.as_str(),
-            order.filled_value.as_str(),
-            order.typing.as_str(),
-            order.created_time.as_str(),
+            Cell::new(&order.side).fg(side_color),
+            Cell::new(ticker).fg(MAIN_COLOR),
+            Cell::new(&order.filled_size),
+            Cell::new(&order.filled_value),
+            Cell::new(&order.typing),
+            Cell::new(&order.created_time),
         ]);
     }
+
+    align_right(&mut table, &[2, 3]);
 
     println!("{table}");
 }
