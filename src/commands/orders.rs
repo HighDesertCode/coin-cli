@@ -1,11 +1,12 @@
 use anyhow::{Context, Result, bail};
 use comfy_table::{Cell, Color, Table};
+use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 
 use crate::cli::Side;
 use crate::client::send_request;
 use crate::keystore::load_key;
-use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, table_headers};
+use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, format_time, table_headers};
 
 pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
 pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
@@ -24,7 +25,7 @@ pub(crate) struct Order {
     side: String,
     filled_value: String,
     filled_size: String,
-    created_time: String,
+    created_time: Timestamp,
     #[serde(rename = "order_type")]
     typing: String,
     pub(crate) product_details: ProductDetails,
@@ -101,6 +102,7 @@ pub(crate) fn parse_orders(body: &str) -> Result<OrdersResponse> {
 }
 
 fn build_table(orders: &[Order]) {
+    let zone = TimeZone::system();
     let mut table = Table::new();
 
     table.load_style(TABLE_STYLE).set_header(table_headers(&[
@@ -121,7 +123,7 @@ fn build_table(orders: &[Order]) {
             Cell::new(&order.filled_size),
             Cell::new(&order.filled_value),
             Cell::new(&order.typing),
-            Cell::new(&order.created_time),
+            Cell::new(format_time(order.created_time, &zone)).fg(Color::DarkGrey),
         ]);
     }
 
@@ -227,5 +229,21 @@ mod tests {
         let orders = filter_by_ticker(parsed.orders, "ZZZZ");
 
         assert!(orders.is_empty());
+    }
+
+    #[test]
+    fn rejects_an_invalid_created_time() {
+        let body = r#"{ "has_next": false, "orders": [
+            { "side": "BUY", "filled_value": "10", "filled_size": "1",
+            "created_time": "yesterday", "order_type": "MARKET",
+            "product_details": { "equity_details": { "ticker": "ACME", "base_cbrn": "v1:equity:::acme:" } } }
+        ] }"#;
+
+        let err = parse_orders(body).err().unwrap();
+
+        assert!(
+            err.to_string()
+                .contains("failed to parse the orders response")
+        );
     }
 }

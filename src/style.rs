@@ -1,5 +1,6 @@
 use comfy_table::presets::NOTHING;
 use comfy_table::{Attribute, Cell, CellAlignment, Color, LineStyle, Table, TableStyle};
+use jiff::{Timestamp, tz::TimeZone};
 
 pub(crate) const TABLE_STYLE: TableStyle = NOTHING.header_separator(LineStyle::none().fill('─'));
 pub(crate) const MAIN_COLOR: Color = Color::Rgb {
@@ -25,5 +26,25 @@ pub(crate) fn align_right(table: &mut Table, columns: &[usize]) {
         if let Some(column) = table.column_mut(*index) {
             column.set_cell_alignment(CellAlignment::Right);
         }
+    }
+}
+
+pub(crate) fn format_time(timestamp: Timestamp, zone: &TimeZone) -> String {
+    let local = timestamp.to_zoned_datetime(zone.clone());
+
+    let formatted_local = local.strftime("%Y-%m-%d %H:%M");
+
+    formatted_local.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_time_as_date_and_minutes() {
+        let timestamp: Timestamp = "2026-12-01T15:02:59.526255Z".parse().unwrap();
+
+        assert_eq!(format_time(timestamp, &TimeZone::UTC), "2026-12-01 15:02");
     }
 }
