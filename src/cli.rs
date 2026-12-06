@@ -5,7 +5,11 @@ use std::path::PathBuf;
 
 /// a Rust CLI for the Coinbase Advanced Trade API
 #[derive(Parser)]
-#[command(version, about)]
+#[command(
+    version,
+    about,
+    help_template = "coin {version}\n{about}\n\n{usage-heading} {usage}\n\n{all-args}{after-help}"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -27,6 +31,12 @@ pub enum Command {
     Holdings,
 
     /// List equity orders from the account
+    #[command(after_help = "Examples:\n  \
+            coin orders --side buy\n  \
+            coin orders --ticker NVDA --limit 5\n  \
+            coin orders --since 2026-11-01 --until 2026-11-30\n\n\
+            Dates use the local time zone. \
+            --ticker filters the orders fetched, so it applies within --limit.")]
     Orders {
         /// Maximum number of orders to show
         #[arg(short = 'l', long, default_value_t = 20)]
@@ -36,7 +46,7 @@ pub enum Command {
         #[arg(long, value_enum)]
         side: Option<Side>,
 
-        /// Only show orders for this ticker, among the orders fetched
+        /// Only show orders for this ticker
         #[arg(short, long, value_name = "TICKER")]
         ticker: Option<String>,
 
