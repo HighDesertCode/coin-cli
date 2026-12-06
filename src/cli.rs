@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use jiff::civil::Date;
 
 use std::path::PathBuf;
 
@@ -38,6 +39,14 @@ pub enum Command {
         /// Only show orders for this ticker, among the orders fetched
         #[arg(short, long, value_name = "TICKER")]
         ticker: Option<String>,
+
+        /// Only show orders on or after this date (YYYY-MM-DD)
+        #[arg(short = 's', long, value_name = "DATE")]
+        since: Option<Date>,
+
+        /// Only show orders on or before this date (YYYY-MM-DD)
+        #[arg(short = 'u', long, value_name = "DATE")]
+        until: Option<Date>,
     },
 }
 
@@ -170,5 +179,32 @@ mod tests {
         let cli = Cli::try_parse_from(["coin", "orders"]).unwrap();
 
         assert!(matches!(cli.command, Command::Orders { ticker: None, .. }));
+    }
+
+    #[test]
+    fn orders_accepts_since_and_until() {
+        let cli = Cli::try_parse_from([
+            "coin",
+            "orders",
+            "--since",
+            "2026-11-10",
+            "--until",
+            "2026-11-12",
+        ])
+        .unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                since: Some(_),
+                until: Some(_),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn orders_rejects_a_since_that_is_not_a_date() {
+        assert!(Cli::try_parse_from(["coin", "orders", "--since", "banana"]).is_err());
     }
 }

@@ -1,5 +1,7 @@
+use anyhow::Result;
 use comfy_table::presets::NOTHING;
 use comfy_table::{Attribute, Cell, CellAlignment, Color, LineStyle, Table, TableStyle};
+use jiff::civil::Date;
 use jiff::{Timestamp, tz::TimeZone};
 
 pub(crate) const TABLE_STYLE: TableStyle = NOTHING.header_separator(LineStyle::none().fill('─'));
@@ -37,6 +39,12 @@ pub(crate) fn format_time(timestamp: Timestamp, zone: &TimeZone) -> String {
     formatted_local.to_string()
 }
 
+pub(crate) fn start_of_day(date: Date, zone: &TimeZone) -> Result<Timestamp> {
+    let typed_date = date.to_zoned_datetime(zone.clone())?;
+
+    Ok(typed_date.timestamp())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -46,5 +54,15 @@ mod tests {
         let timestamp: Timestamp = "2026-12-01T15:02:59.526255Z".parse().unwrap();
 
         assert_eq!(format_time(timestamp, &TimeZone::UTC), "2026-12-01 15:02");
+    }
+
+    #[test]
+    fn start_of_day_is_midnight_in_the_given_zone() {
+        let date: Date = "2026-11-10".parse().unwrap();
+        let denver = jiff::tz::offset(-7).to_time_zone();
+
+        let start = start_of_day(date, &denver).unwrap();
+
+        assert_eq!(start.to_string(), "2026-11-10T07:00:00Z");
     }
 }

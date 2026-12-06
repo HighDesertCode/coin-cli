@@ -12,7 +12,9 @@ fn main() -> anyhow::Result<()> {
             limit,
             side,
             ticker,
-        } => commands::orders::run(limit, side, ticker),
+            since,
+            until,
+        } => commands::orders::run(limit, side, ticker, since, until),
         cli::Command::Holdings => commands::holdings::run(),
     }
 }

@@ -1,12 +1,15 @@
 use anyhow::{Context, Result, bail};
 use comfy_table::{Cell, Color, Table};
+use jiff::civil::Date;
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 
 use crate::cli::Side;
 use crate::client::send_request;
 use crate::keystore::load_key;
-use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, format_time, table_headers};
+use crate::style::{
+    MAIN_COLOR, TABLE_STYLE, align_right, format_time, start_of_day, table_headers,
+};
 
 pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
 pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
@@ -42,10 +45,36 @@ pub(crate) struct EquityDetails {
     pub(crate) base_cbrn: String,
 }
 
-pub(crate) fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()> {
+pub(crate) fn run(
+    limit: u32,
+    side: Option<Side>,
+    ticker: Option<String>,
+    since: Option<Date>,
+    until: Option<Date>,
+) -> Result<()> {
+    let zone = TimeZone::system();
+
     let mut params: Vec<(&str, &str)> = Vec::new();
 
     params.push(QUERY);
+
+    // since flag
+    let start: Option<String> = match since {
+        Some(date) => Some(start_of_day(date, &zone)?.to_string()),
+        None => None,
+    };
+    if let Some(start) = &start {
+        params.push(("start_date", start));
+    }
+
+    // until flag
+    let end: Option<String> = match until {
+        Some(date) => Some(start_of_day(date.tomorrow()?, &zone)?.to_string()),
+        None => None,
+    };
+    if let Some(end) = &end {
+        params.push(("end_date", end));
+    }
 
     // limit flag
     let limit = limit.to_string();
