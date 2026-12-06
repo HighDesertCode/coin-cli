@@ -1,10 +1,15 @@
 use anyhow::{Context, Result, bail};
-use comfy_table::Table;
+use comfy_table::{Cell, Color, Table};
+use jiff::civil::Date;
+use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 
 use crate::cli::Side;
 use crate::client::send_request;
 use crate::keystore::load_key;
+use crate::style::{
+    MAIN_COLOR, TABLE_STYLE, align_right, format_time, start_of_day, table_headers,
+};
 
 pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
 pub(crate) const QUERY: (&str, &str) = ("product_type", "EQUITY");
@@ -23,7 +28,7 @@ pub(crate) struct Order {
     side: String,
     filled_value: String,
     filled_size: String,
-    created_time: String,
+    created_time: Timestamp,
     #[serde(rename = "order_type")]
     typing: String,
     pub(crate) product_details: ProductDetails,
@@ -40,10 +45,36 @@ pub(crate) struct EquityDetails {
     pub(crate) base_cbrn: String,
 }
 
-pub(crate) fn run(limit: u32, side: Option<Side>, ticker: Option<String>) -> Result<()> {
+pub(crate) fn run(
+    limit: u32,
+    side: Option<Side>,
+    ticker: Option<String>,
+    since: Option<Date>,
+    until: Option<Date>,
+) -> Result<()> {
+    let zone = TimeZone::system();
+
     let mut params: Vec<(&str, &str)> = Vec::new();
 
     params.push(QUERY);
+
+    // since flag
+    let start: Option<String> = match since {
+        Some(date) => Some(start_of_day(date, &zone)?.to_string()),
+        None => None,
+    };
+    if let Some(start) = &start {
+        params.push(("start_date", start));
+    }
+
+    // until flag
+    let end: Option<String> = match until {
+        Some(date) => Some(start_of_day(date.tomorrow()?, &zone)?.to_string()),
+        None => None,
+    };
+    if let Some(end) = &end {
+        params.push(("end_date", end));
+    }
 
     // limit flag
     let limit = limit.to_string();
@@ -100,23 +131,32 @@ pub(crate) fn parse_orders(body: &str) -> Result<OrdersResponse> {
 }
 
 fn build_table(orders: &[Order]) {
+    let zone = TimeZone::system();
     let mut table = Table::new();
-    table.set_header(vec![
-        "Side", "Ticker", "Shares", "Amount", "Type", "DateTime",
-    ]);
+
+    table.load_style(TABLE_STYLE).set_header(table_headers(&[
+        "SIDE", "TICKER", "SHARES", "AMOUNT", "TYPE", "DATETIME",
+    ]));
 
     for order in orders {
         let ticker = order.product_details.equity_details.ticker.as_str();
+        let side_color = match order.side.as_str() {
+            "BUY" => Color::Green,
+            "SELL" => Color::Red,
+            _ => Color::Reset,
+        };
 
         table.add_row(vec![
-            order.side.as_str(),
-            ticker,
-            order.filled_size.as_str(),
-            order.filled_value.as_str(),
-            order.typing.as_str(),
-            order.created_time.as_str(),
+            Cell::new(&order.side).fg(side_color),
+            Cell::new(ticker).fg(MAIN_COLOR),
+            Cell::new(&order.filled_size),
+            Cell::new(&order.filled_value),
+            Cell::new(&order.typing),
+            Cell::new(format_time(order.created_time, &zone)).fg(Color::DarkGrey),
         ]);
     }
+
+    align_right(&mut table, &[2, 3]);
 
     println!("{table}");
 }
@@ -218,5 +258,21 @@ mod tests {
         let orders = filter_by_ticker(parsed.orders, "ZZZZ");
 
         assert!(orders.is_empty());
+    }
+
+    #[test]
+    fn rejects_an_invalid_created_time() {
+        let body = r#"{ "has_next": false, "orders": [
+            { "side": "BUY", "filled_value": "10", "filled_size": "1",
+            "created_time": "yesterday", "order_type": "MARKET",
+            "product_details": { "equity_details": { "ticker": "ACME", "base_cbrn": "v1:equity:::acme:" } } }
+        ] }"#;
+
+        let err = parse_orders(body).err().unwrap();
+
+        assert!(
+            err.to_string()
+                .contains("failed to parse the orders response")
+        );
     }
 }

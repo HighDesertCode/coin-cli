@@ -1,10 +1,15 @@
 use clap::{Parser, Subcommand, ValueEnum};
+use jiff::civil::Date;
 
 use std::path::PathBuf;
 
 /// a Rust CLI for the Coinbase Advanced Trade API
 #[derive(Parser)]
-#[command(version, about)]
+#[command(
+    version,
+    about,
+    help_template = "coin {version}\n{about}\n\n{usage-heading} {usage}\n\n{all-args}{after-help}"
+)]
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
@@ -26,6 +31,12 @@ pub enum Command {
     Holdings,
 
     /// List equity orders from the account
+    #[command(after_help = "Examples:\n  \
+            coin orders --side buy\n  \
+            coin orders --ticker NVDA --limit 5\n  \
+            coin orders --since 2026-11-01 --until 2026-11-30\n\n\
+            Dates use the local time zone. \
+            --ticker filters the orders fetched, so it applies within --limit.")]
     Orders {
         /// Maximum number of orders to show
         #[arg(short = 'l', long, default_value_t = 20)]
@@ -35,9 +46,17 @@ pub enum Command {
         #[arg(long, value_enum)]
         side: Option<Side>,
 
-        /// Only show orders for this ticker, among the orders fetched
+        /// Only show orders for this ticker
         #[arg(short, long, value_name = "TICKER")]
         ticker: Option<String>,
+
+        /// Only show orders on or after this date (YYYY-MM-DD)
+        #[arg(short = 's', long, value_name = "DATE")]
+        since: Option<Date>,
+
+        /// Only show orders on or before this date (YYYY-MM-DD)
+        #[arg(short = 'u', long, value_name = "DATE")]
+        until: Option<Date>,
     },
 }
 
@@ -170,5 +189,32 @@ mod tests {
         let cli = Cli::try_parse_from(["coin", "orders"]).unwrap();
 
         assert!(matches!(cli.command, Command::Orders { ticker: None, .. }));
+    }
+
+    #[test]
+    fn orders_accepts_since_and_until() {
+        let cli = Cli::try_parse_from([
+            "coin",
+            "orders",
+            "--since",
+            "2026-11-10",
+            "--until",
+            "2026-11-12",
+        ])
+        .unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                since: Some(_),
+                until: Some(_),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn orders_rejects_a_since_that_is_not_a_date() {
+        assert!(Cli::try_parse_from(["coin", "orders", "--since", "banana"]).is_err());
     }
 }

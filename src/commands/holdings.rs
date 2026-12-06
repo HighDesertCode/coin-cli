@@ -1,11 +1,12 @@
 use anyhow::{Context, Result, bail};
-use comfy_table::Table;
+use comfy_table::{Cell, Table};
 use serde::Deserialize;
 use std::collections::HashMap;
 
 use crate::client::{Key, send_request};
 use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
 use crate::keystore::load_key;
+use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, table_headers};
 
 const PAGE_SIZE: &str = "1000";
 const HOLDINGS_ENDPOINT: &str = "/api/v3/brokerage/portfolios";
@@ -115,16 +116,21 @@ pub fn run() -> Result<()> {
 
 fn build_table(holdings: &[HoldingsRow]) {
     let mut table = Table::new();
-    table.set_header(vec!["Ticker", "Cost", "Shares", "Value"]);
+
+    table
+        .load_style(TABLE_STYLE)
+        .set_header(table_headers(&["TICKER", "COST", "SHARES", "VALUE"]));
 
     for holding in holdings {
         table.add_row(vec![
-            &holding.ticker,
-            &holding.cost,
-            &holding.shares,
-            &holding.value,
+            Cell::new(&holding.ticker).fg(MAIN_COLOR),
+            Cell::new(&holding.cost),
+            Cell::new(&holding.shares),
+            Cell::new(&holding.value),
         ]);
     }
+
+    align_right(&mut table, &[1, 2, 3]);
 
     println!("{table}");
 }
