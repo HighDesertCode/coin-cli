@@ -1,0 +1,32 @@
+# cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
+# Run all checks with `cargo deny check`, or one with `cargo deny check licenses`.
+
+# Known vulnerabilities, unmaintained and yanked crates, from the RustSec database.
+[advisories]
+# Advisories to skip, each with a reason, e.g.
+# { id = "RUSTSEC-0000-0000", reason = "only affects nightly builds" }
+ignore = []
+
+# Licences dependencies may use. All are permissive and compatible with coin-cli's MIT licence.
+[licenses]
+allow = [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "CDLA-Permissive-2.0", # webpki-root-certs: Mozilla's root certificates, used by reqwest
+    "ISC",
+    "MIT",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+
+# Duplicate versions of the same crate, and crates that must not be used.
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+deny = []
+
+# Where crates may come from: crates.io only.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
