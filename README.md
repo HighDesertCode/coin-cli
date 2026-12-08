@@ -10,6 +10,8 @@ This is an unofficial tool and isn't affiliated with or endorsed by Coinbase.
 
 [![Crates.io](https://img.shields.io/crates/v/coin-cli?color=dea584&style=flat-square)](https://crates.io/crates/coin-cli)
 [![MSRV](https://img.shields.io/crates/msrv/coin-cli?color=dea584&style=flat-square)](https://crates.io/crates/coin-cli)
+[![Rust Test](https://img.shields.io/github/actions/workflow/status/HighDesertCode/coin-cli/rust-test.yml?branch=main&style=flat-square&label=tests)](https://github.com/HighDesertCode/coin-cli/actions/workflows/rust-test.yml)
+[![Dependencies](https://img.shields.io/deps-rs/repo/github/HighDesertCode/coin-cli?style=flat-square&label=deps)](https://deps.rs/repo/github/HighDesertCode/coin-cli)
 
 ## Overview
 Review the following for install, setup, and usage.
