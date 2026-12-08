@@ -1,0 +1,20 @@
+[workspace]
+members = ["cargo:."]
+
+[dist]
+# The preferred dist version to use in CI (Cargo.toml SemVer syntax)
+cargo-dist-version = "0.34.0"
+
+ci = "github"
+installers = ["shell", "powershell", "homebrew"]
+tap = "HighDesertCode/homebrew-tap"
+targets = ["aarch64-apple-darwin", "aarch64-unknown-linux-gnu", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-unknown-linux-musl", "x86_64-pc-windows-msvc"]
+install-path = "CARGO_HOME"
+
+# Checks that must pass before anything is built
+plan-jobs = ["./rust-test", "./rust-lint", "./docker-lint"]
+
+publish-jobs = ["homebrew"]
+install-updater = false
+pr-run-mode = "skip"
+allow-dirty = ["ci"]
