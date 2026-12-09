@@ -28,8 +28,12 @@ LABEL org.opencontainers.image.title="coin-cli" \
 
 COPY --from=build /build/target/dist/coin /usr/local/bin/coin
 
+# `coin` keeps its key in $XDG_CONFIG_HOME/coin-cli. A fixed path means the key is found
+# at /config/coin-cli/cdp_api_key.json for any user that runs the container.
+ENV XDG_CONFIG_HOME=/config
+
 # 65532 is the image's `nonroot` user. Owning this folder lets `coin auth` write to a volume mounted here.
-COPY --from=build --chown=65532:65532 /config /home/nonroot/.config/coin-cli
+COPY --from=build --chown=65532:65532 /config /config/coin-cli
 
 USER 65532:65532
 
