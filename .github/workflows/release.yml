@@ -1,5 +1,5 @@
 name: Release
-# Read-only by default. The two jobs that change the GitHub Release ('host' and 'docker-manifest') ask for write access themselves.
+# Read-only by default.
 permissions:
   contents: read
 
@@ -9,8 +9,6 @@ on:
       - '**[0-9]+.[0-9]+.[0-9]+*'
 
 jobs:
-  # Gate: the two Rust checks run first, then the Dockerfile lint.
-  # 'plan' waits for all three, so nothing is built unless they pass.
   rust-test:
     uses: ./.github/workflows/rust-test.yml
 
@@ -503,6 +501,13 @@ jobs:
             "$DOCKERHUB_IMAGE:$VERSION-amd64" \
             "$DOCKERHUB_IMAGE:$VERSION-arm64"
 
+      # Docker Hub already has these two tags from the builds. Copying them gives the
+      # DigitalOcean listing the same names, so each row shows its architecture.
+      - name: Copy the per-architecture tags to DigitalOcean
+        run: |
+          docker buildx imagetools create -t "$DO_IMAGE:$VERSION-amd64" "$DOCKERHUB_IMAGE:$VERSION-amd64"
+          docker buildx imagetools create -t "$DO_IMAGE:$VERSION-arm64" "$DOCKERHUB_IMAGE:$VERSION-arm64"
+
       - name: Show the published image
         run: docker buildx imagetools inspect "$DOCKERHUB_IMAGE:$VERSION"
 
@@ -523,9 +528,6 @@ jobs:
       - plan
       - host
       - publish-homebrew-formula
-    # use "always() && ..." to allow us to wait for all publish jobs while
-    # still allowing individual publish jobs to skip themselves (for prereleases).
-    # "host" however must run to completion, no skipping allowed!
     if: ${{ always() && needs.host.result == 'success' && (needs.publish-homebrew-formula.result == 'skipped' || needs.publish-homebrew-formula.result == 'success') }}
     runs-on: "ubuntu-22.04"
     env:
