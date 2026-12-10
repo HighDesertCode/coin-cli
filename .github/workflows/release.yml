@@ -1,6 +1,7 @@
 name: Release
+# Read-only by default. The two jobs that change the GitHub Release ('host' and 'docker-manifest') ask for write access themselves.
 permissions:
-  "contents": "write"
+  contents: read
 
 on:
   push:
@@ -198,6 +199,9 @@ jobs:
       - build-global-artifacts
     # Only run if we're "publishing", and only if plan, local and global didn't fail (skipped is fine)
     if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.publishing == 'true' && (needs.build-global-artifacts.result == 'skipped' || needs.build-global-artifacts.result == 'success') && (needs.build-local-artifacts.result == 'skipped' || needs.build-local-artifacts.result == 'success') }}
+    # Creates the GitHub Release
+    permissions:
+      contents: write
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     runs-on: "ubuntu-22.04"
@@ -423,14 +427,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
     env:
       DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/coin-cli
+      # The version 'dist' read from Cargo.toml, so the image tag does not depend on how the git tag is written
+      VERSION: ${{ fromJson(needs.plan.outputs.val).releases[0].app_version }}
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-
-      - name: Set the image version
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -460,16 +463,18 @@ jobs:
       - syft
     # The scan path only reports, so a failed syft job must not block publishing
     if: ${{ always() && needs.docker-build.result == 'success' }}
+    # Attaches the SBOM to the GitHub Release
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     env:
+      # The version 'dist' read from Cargo.toml, so the image tag does not depend on how the git tag is written
+      VERSION: ${{ fromJson(needs.plan.outputs.val).releases[0].app_version }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       DOCKERHUB_IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/coin-cli
       DO_IMAGE: registry.digitalocean.com/${{ secrets.DO_REGISTRY }}/coin-cli
       IS_PRERELEASE: ${{ fromJson(needs.plan.outputs.val).announcement_is_prerelease }}
     steps:
-      - name: Set the image version
-        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
