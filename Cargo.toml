@@ -1,6 +1,6 @@
 [package]
 name = "coin-cli"
-version = "0.0.7"
+version = "0.1.0-rc.1"
 edition = "2024"
 rust-version = "1.88"
 description = "A Rust CLI for the Coinbase Advanced Trade API"
@@ -47,3 +47,8 @@ dbg_macro = "warn"
 
 # Errors should be returned (anyhow prints them), not printed by hand
 print_stderr = "warn"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

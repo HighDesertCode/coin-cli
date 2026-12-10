@@ -1,0 +1,7 @@
+# Keep everything out of the build context, then allow only what the build needs.
+# This keeps `.env`, `coin-private/`, `.git/` and `target/` away from Docker entirely.
+*
+
+!Cargo.toml
+!Cargo.lock
+!src/
