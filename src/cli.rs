@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 use jiff::civil::Date;
 
 use std::path::PathBuf;
@@ -17,14 +17,19 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
-    /// Save the API key file downloaded from Coinbase
+    /// Save or verify the Coinbase API key
+    #[command(group(ArgGroup::new("action").required(true).args(["path", "verify"])))]
     Auth {
         /// Path to the API key file downloaded from Coinbase
-        path: PathBuf,
+        path: Option<PathBuf>,
 
         /// Replace the saved key if one already exists
         #[arg(short, long)]
         force: bool,
+
+        /// Check that the saved key works by calling the permissions endpoint
+        #[arg(long, conflicts_with = "force")]
+        verify: bool,
     },
 
     /// List equity holdings with average cost
@@ -91,7 +96,7 @@ mod tests {
 
     // ------ tests for the auth command ------
     #[test]
-    fn rejects_auth_without_path() {
+    fn rejects_auth_without_path_or_verify() {
         assert!(Cli::try_parse_from(["coin", "auth"]).is_err());
     }
 
@@ -101,7 +106,11 @@ mod tests {
 
         assert!(matches!(
             cli.command,
-            Command::Auth { ref path, force: false } if path == Path::new("cdp_api_key.json")
+            Command::Auth {
+                path: Some(ref path),
+                force: false,
+                verify: false
+            } if path == Path::new("cdp_api_key.json")
         ));
     }
 
@@ -112,6 +121,30 @@ mod tests {
 
             assert!(matches!(cli.command, Command::Auth { force: true, .. }));
         }
+    }
+
+    #[test]
+    fn parse_auth_with_verify() {
+        let cli = Cli::try_parse_from(["coin", "auth", "--verify"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Auth {
+                path: None,
+                force: false,
+                verify: true
+            }
+        ));
+    }
+
+    #[test]
+    fn rejects_auth_verify_with_path() {
+        assert!(Cli::try_parse_from(["coin", "auth", "cdp_api_key.json", "--verify"]).is_err());
+    }
+
+    #[test]
+    fn rejects_auth_verify_with_force() {
+        assert!(Cli::try_parse_from(["coin", "auth", "--verify", "--force"]).is_err());
     }
 
     // ------ tests for the orders command ------

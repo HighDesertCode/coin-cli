@@ -7,7 +7,11 @@ mod style;
 fn main() -> anyhow::Result<()> {
     let cli = <cli::Cli as clap::Parser>::parse();
     match cli.command {
-        cli::Command::Auth { path, force } => commands::auth::run(&path, force),
+        cli::Command::Auth {
+            path,
+            force,
+            verify,
+        } => commands::auth::run(path.as_deref(), force, verify),
         cli::Command::Orders {
             limit,
             side,

@@ -117,7 +117,9 @@ pub(crate) fn run(
             }
         }
     } else {
-        bail!("GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}");
+        bail!(
+            "GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
+        );
     }
 
     Ok(())

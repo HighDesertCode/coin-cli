@@ -145,7 +145,9 @@ fn fetch(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<String> {
     if status.is_success() {
         Ok(body)
     } else {
-        bail!("GET {path} failed with {status}\nresponse body: {body}")
+        bail!(
+            "GET {path} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
+        )
     }
 }
 
