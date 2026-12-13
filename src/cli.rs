@@ -48,7 +48,7 @@ pub enum Command {
         limit: u32,
 
         /// Only show buy or sell orders
-        #[arg(long, value_enum)]
+        #[arg(short = 'S', long, value_enum)]
         side: Option<Side>,
 
         /// Only show orders for this ticker
@@ -194,6 +194,33 @@ mod tests {
             cli.command,
             Command::Orders {
                 side: Some(Side::Sell),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn orders_accepts_side_short_flag() {
+        let cli = Cli::try_parse_from(["coin", "orders", "-S", "buy"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                side: Some(Side::Buy),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn orders_lowercase_s_is_still_since() {
+        let cli = Cli::try_parse_from(["coin", "orders", "-s", "2026-11-10"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                since: Some(_),
+                side: None,
                 ..
             }
         ));

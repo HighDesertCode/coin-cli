@@ -119,7 +119,7 @@ fn build_table(holdings: &[HoldingsRow]) {
 
     table
         .load_style(TABLE_STYLE)
-        .set_header(table_headers(&["TICKER", "COST", "SHARES", "VALUE"]));
+        .set_header(table_headers(&["TICKER", "AVG COST", "SHARES", "VALUE"]));
 
     for holding in holdings {
         table.add_row(vec![
