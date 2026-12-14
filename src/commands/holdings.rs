@@ -119,7 +119,7 @@ fn build_table(holdings: &[HoldingsRow]) {
 
     table
         .load_style(TABLE_STYLE)
-        .set_header(table_headers(&["TICKER", "COST", "SHARES", "VALUE"]));
+        .set_header(table_headers(&["TICKER", "AVG COST", "SHARES", "VALUE"]));
 
     for holding in holdings {
         table.add_row(vec![
@@ -145,7 +145,9 @@ fn fetch(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<String> {
     if status.is_success() {
         Ok(body)
     } else {
-        bail!("GET {path} failed with {status}\nresponse body: {body}")
+        bail!(
+            "GET {path} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
+        )
     }
 }
 

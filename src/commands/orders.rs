@@ -117,7 +117,9 @@ pub(crate) fn run(
             }
         }
     } else {
-        bail!("GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}");
+        bail!(
+            "GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
+        );
     }
 
     Ok(())
@@ -135,7 +137,7 @@ fn build_table(orders: &[Order]) {
     let mut table = Table::new();
 
     table.load_style(TABLE_STYLE).set_header(table_headers(&[
-        "SIDE", "TICKER", "SHARES", "AMOUNT", "TYPE", "DATETIME",
+        "SIDE", "TICKER", "SHARES", "AMOUNT", "TYPE", "DATE",
     ]));
 
     for order in orders {
