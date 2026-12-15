@@ -86,4 +86,4 @@ Run `coin --help` in the terminal to get more information on how to use the tool
 * `holdings`
     * View equity holdings with average cost
 * `orders`
-    * View historical orders
+    * View crypto and equity orders
