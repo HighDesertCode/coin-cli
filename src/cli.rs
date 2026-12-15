@@ -35,14 +35,19 @@ pub enum Command {
     /// List equity holdings with average cost
     Holdings,
 
-    /// List equity orders from the account
+    /// List equity and/or crypto orders from the account
     #[command(after_help = "Examples:\n  \
             coin orders --side buy\n  \
             coin orders --ticker NVDA --limit 5\n  \
             coin orders --since 2026-11-01 --until 2026-11-30\n\n\
             Dates use the local time zone. \
-            --ticker filters the orders fetched, so it applies within --limit.")]
+            --ticker filters the orders fetched, so it applies within --limit.\n\
+            Crypto orders are limited to Advanced Trade; buys made in the main Coinbase app are not shown.")]
     Orders {
+        /// Only show crypto or equity assets.
+        #[arg(short = 'a', long, value_enum)]
+        asset: Option<Asset>,
+
         /// Maximum number of orders to show
         #[arg(short = 'l', long, default_value_t = 20)]
         limit: u32,
@@ -65,7 +70,22 @@ pub enum Command {
     },
 }
 
-/// The order side to show, for `--side`
+#[derive(Clone, Copy, ValueEnum)]
+pub(crate) enum Asset {
+    Crypto,
+    Equity,
+}
+
+impl Asset {
+    pub fn asset_filter(self) -> &'static str {
+        match self {
+            Asset::Crypto => "SPOT",
+            Asset::Equity => "EQUITY",
+        }
+    }
+}
+
+// The order side to show, for `--side`
 #[derive(Clone, Copy, ValueEnum)]
 pub enum Side {
     Buy,
@@ -73,7 +93,7 @@ pub enum Side {
 }
 
 impl Side {
-    /// The value Coinbase expects for the `order_side` parameter
+    // The value Coinbase expects for the `order_side` parameter
     pub fn side_filter(self) -> &'static str {
         match self {
             Side::Buy => "BUY",
@@ -235,6 +255,65 @@ mod tests {
     fn side_uses_the_spelling_coinbase_expects() {
         assert_eq!(Side::Buy.side_filter(), "BUY");
         assert_eq!(Side::Sell.side_filter(), "SELL");
+    }
+
+    #[test]
+    fn orders_asset_defaults_to_none() {
+        let cli = Cli::try_parse_from(["coin", "orders"]).unwrap();
+
+        assert!(matches!(cli.command, Command::Orders { asset: None, .. }));
+    }
+
+    #[test]
+    fn orders_accepts_asset_crypto() {
+        let cli = Cli::try_parse_from(["coin", "orders", "--asset", "crypto"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                asset: Some(Asset::Crypto),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn orders_accepts_asset_equity() {
+        let cli = Cli::try_parse_from(["coin", "orders", "--asset", "equity"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                asset: Some(Asset::Equity),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn orders_rejects_an_unknown_asset() {
+        assert!(Cli::try_parse_from(["coin", "orders", "--asset", "spot"]).is_err());
+    }
+
+    #[test]
+    fn orders_accepts_asset_with_side() {
+        let cli =
+            Cli::try_parse_from(["coin", "orders", "--asset", "crypto", "--side", "buy"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Orders {
+                asset: Some(Asset::Crypto),
+                side: Some(Side::Buy),
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn asset_uses_the_spelling_coinbase_expects() {
+        assert_eq!(Asset::Crypto.asset_filter(), "SPOT");
+        assert_eq!(Asset::Equity.asset_filter(), "EQUITY");
     }
 
     #[test]

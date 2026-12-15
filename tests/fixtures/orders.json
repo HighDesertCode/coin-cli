@@ -9,6 +9,7 @@
       "filled_value": "200.50",
       "order_type": "LIMIT",
       "product_type": "EQUITY",
+      "product_id": "acme-product-id",
       "product_details": {
         "equity_details": {
           "base_cbrn": "v1:equity:::acme:",
@@ -26,6 +27,7 @@
       "filled_value": "75",
       "order_type": "MARKET",
       "product_type": "EQUITY",
+      "product_id": "globx-product-id",
       "product_details": {
         "equity_details": {
           "base_cbrn": "v1:equity:::globx:",

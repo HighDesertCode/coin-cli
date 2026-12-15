@@ -193,8 +193,12 @@ fn format_price(raw: &str) -> Result<String> {
 
 fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
     for order in orders {
-        let ticker = &order.product_details.equity_details.ticker;
-        let cbrn = &order.product_details.equity_details.base_cbrn;
+        let Some(product_details) = &order.product_details else {
+            continue;
+        };
+
+        let ticker = &product_details.equity_details.ticker;
+        let cbrn = &product_details.equity_details.base_cbrn;
 
         tickers
             .entry(cbrn.clone())
@@ -372,9 +376,11 @@ mod tests {
         let body = r#"{ "has_next": false, "cursor": "", "orders": [
             { "side": "BUY", "filled_value": "10", "filled_size": "1",
             "created_time": "2026-01-02T00:00:00Z", "order_type": "MARKET",
+            "product_id": "first-product-id",
             "product_details": { "equity_details": { "ticker": "FIRST", "base_cbrn": "v1:equity:::same:" } } },
             { "side": "BUY", "filled_value": "10", "filled_size": "1",
             "created_time": "2026-01-01T00:00:00Z", "order_type": "MARKET",
+            "product_id": "second-product-id",
             "product_details": { "equity_details": { "ticker": "SECOND", "base_cbrn": "v1:equity:::same:" } } }
         ] }"#;
         let parsed = parse_orders(body).unwrap();
