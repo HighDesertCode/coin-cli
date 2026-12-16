@@ -32,8 +32,12 @@ pub enum Command {
         verify: bool,
     },
 
-    /// List equity holdings with average cost
-    Holdings,
+    /// List equity and/or crypto holdings with average cost
+    Holdings {
+        /// Only show crypto or equity assets.
+        #[arg(short = 'a', long, value_enum)]
+        asset: Option<Asset>,
+    },
 
     /// List equity and/or crypto orders from the account
     #[command(after_help = "Examples:\n  \
@@ -355,5 +359,41 @@ mod tests {
     #[test]
     fn orders_rejects_a_since_that_is_not_a_date() {
         assert!(Cli::try_parse_from(["coin", "orders", "--since", "banana"]).is_err());
+    }
+
+    #[test]
+    fn holdings_asset_defaults_to_none() {
+        let cli = Cli::try_parse_from(["coin", "holdings"]).unwrap();
+
+        assert!(matches!(cli.command, Command::Holdings { asset: None }));
+    }
+
+    #[test]
+    fn holdings_accepts_asset_crypto() {
+        let cli = Cli::try_parse_from(["coin", "holdings", "--asset", "crypto"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Holdings {
+                asset: Some(Asset::Crypto)
+            }
+        ));
+    }
+
+    #[test]
+    fn holdings_accepts_asset_short_flag() {
+        let cli = Cli::try_parse_from(["coin", "holdings", "-a", "equity"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Command::Holdings {
+                asset: Some(Asset::Equity)
+            }
+        ));
+    }
+
+    #[test]
+    fn holdings_rejects_an_unknown_asset() {
+        assert!(Cli::try_parse_from(["coin", "holdings", "--asset", "spot"]).is_err());
     }
 }

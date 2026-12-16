@@ -38,24 +38,48 @@
     "spot_positions": [
       {
         "asset": "",
+        "is_cash": false,
         "account_uuid": "account-acme",
         "account_type": "ACCOUNT_TYPE_CCM_EQUITY",
+        "total_balance_crypto": 2,
         "total_balance_fiat": 401.00,
         "average_entry_price": { "value": "200.25", "currency": "USD" }
       },
       {
         "asset": "",
+        "is_cash": false,
         "account_uuid": "account-globx",
         "account_type": "ACCOUNT_TYPE_CCM_EQUITY",
+        "total_balance_crypto": 0.5,
         "total_balance_fiat": 37.50,
         "average_entry_price": { "value": "75", "currency": "USD" }
       },
       {
         "asset": "BTC",
+        "is_cash": false,
         "account_uuid": "account-btc",
-        "account_type": "ACCOUNT_TYPE_WALLET",
+        "account_type": "ACCOUNT_TYPE_CRYPTO",
+        "total_balance_crypto": 0.0005,
         "total_balance_fiat": 30.00,
         "average_entry_price": { "value": "60000", "currency": "USD" }
+      },
+      {
+        "asset": "SOL",
+        "is_cash": false,
+        "account_uuid": "account-sol",
+        "account_type": "ACCOUNT_TYPE_CRYPTO",
+        "total_balance_crypto": 0,
+        "total_balance_fiat": 0,
+        "average_entry_price": { "value": "0", "currency": "USD" }
+      },
+      {
+        "asset": "USD",
+        "is_cash": true,
+        "account_uuid": "account-usd",
+        "account_type": "ACCOUNT_TYPE_FIAT",
+        "total_balance_crypto": 150.25,
+        "total_balance_fiat": 150.25,
+        "average_entry_price": { "value": "1", "currency": "USD" }
       }
     ]
   }

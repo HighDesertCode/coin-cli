@@ -20,6 +20,6 @@ fn main() -> anyhow::Result<()> {
             since,
             until,
         } => commands::orders::run(asset, limit, side, ticker, since, until),
-        cli::Command::Holdings => commands::holdings::run(),
+        cli::Command::Holdings { asset } => commands::holdings::run(asset),
     }
 }
