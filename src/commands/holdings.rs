@@ -86,20 +86,46 @@ pub fn run(asset: Option<Asset>) -> Result<()> {
     let breakdown = parse_breakdown(&breakdown_body)?.breakdown;
 
     // third, fetch orders page by page → cbrn → ticker map
+    // (skipped for --asset crypto, which needs no tickers)
     let needed: Vec<&str> = breakdown
         .equity_positions
         .iter()
         .map(|position| position.cbrn.as_str())
         .collect();
-    let tickers = fetch_tickers(&api_key, &needed)?;
+
+    let tickers = if matches!(asset, Some(Asset::Crypto)) {
+        HashMap::new()
+    } else {
+        fetch_tickers(&api_key, &needed)?
+    };
 
     // fourth, one row per holding
     let mut rows: Vec<HoldingsRow> = Vec::new();
 
-    for holding in &breakdown.equity_positions {
-        let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
+    match asset {
+        Some(Asset::Crypto) => {
+            for position in crypto_positions(&breakdown.spot_positions) {
+                rows.push(crypto_row(position)?);
+            }
+        }
+        Some(Asset::Equity) => {
+            for holding in &breakdown.equity_positions {
+                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
 
-        rows.push(equity_rows);
+                rows.push(equity_rows);
+            }
+        }
+        None => {
+            for position in crypto_positions(&breakdown.spot_positions) {
+                rows.push(crypto_row(position)?);
+            }
+
+            for holding in &breakdown.equity_positions {
+                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
+
+                rows.push(equity_rows);
+            }
+        }
     }
 
     if rows.is_empty() {
@@ -249,6 +275,11 @@ fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
     }
 }
 
+/// Builds a map from each stock's `cbrn` to its ticker.
+/// The portfolio breakdown identifies a stock only by its `cbrn`, so the
+/// ticker is looked up from the equity order history, page by page, until
+/// every `cbrn` in `needed` has one. Crypto positions carry their own name
+/// and need no lookup.
 fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, String>> {
     let mut tickers = HashMap::new();
     let mut cursor = String::new();
