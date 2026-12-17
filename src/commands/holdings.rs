@@ -36,6 +36,8 @@ struct Portfolio {
     kind: String,
 }
 
+/// A stock holding, from `equity_positions` in the portfolio breakdown.
+/// Has no average cost; that comes from the matching `SpotPosition`.
 #[derive(Deserialize)]
 struct EquityPosition {
     cbrn: String,
@@ -44,6 +46,10 @@ struct EquityPosition {
     total_balance_fiat: Amount,
 }
 
+/// An entry in `spot_positions`, which mixes three kinds:
+/// crypto (`asset` set, `is_cash` false), cash (`is_cash` true),
+/// and a second copy of each stock (`asset` empty), matched to its
+/// `EquityPosition` by `account_uuid` and used only for the average cost.
 #[derive(Deserialize)]
 struct SpotPosition {
     account_uuid: String,
@@ -91,23 +97,9 @@ pub fn run(asset: Option<Asset>) -> Result<()> {
     let mut rows: Vec<HoldingsRow> = Vec::new();
 
     for holding in &breakdown.equity_positions {
-        let ticker = tickers.get(&holding.cbrn).map_or("-", String::as_str);
+        let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
 
-        let cost = match find_average_cost(&breakdown.spot_positions, &holding.account_uuid) {
-            Some(raw) => format_price(raw)?,
-            None => "-".to_string(),
-        };
-
-        let quantity = holding.total_balance_equity.value.clone();
-
-        let value = format_price(&holding.total_balance_fiat.value)?;
-
-        rows.push(HoldingsRow {
-            ticker: ticker.to_string(),
-            cost,
-            quantity,
-            value,
-        });
+        rows.push(equity_rows);
     }
 
     if rows.is_empty() {
@@ -117,6 +109,52 @@ pub fn run(asset: Option<Asset>) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Builds the table row for one stock.
+/// `spot_positions` is only used to look up the stock's average cost.
+fn equity_row(
+    holding: &EquityPosition,
+    tickers: &HashMap<String, String>,
+    spot_positions: &[SpotPosition],
+) -> Result<HoldingsRow> {
+    let ticker = tickers.get(&holding.cbrn).map_or("-", String::as_str);
+
+    let cost = match find_average_cost(spot_positions, &holding.account_uuid) {
+        Some(raw) => format_price(raw)?,
+        None => "-".to_string(),
+    };
+
+    let quantity = holding.total_balance_equity.value.clone();
+
+    let value = format_price(&holding.total_balance_fiat.value)?;
+
+    Ok(HoldingsRow {
+        ticker: ticker.to_string(),
+        cost,
+        quantity,
+        value,
+    })
+}
+
+fn crypto_row(position: &SpotPosition) -> Result<HoldingsRow> {
+    let ticker = position.asset.clone();
+
+    let cost = match &position.average_entry_price {
+        Some(amount) => format_price(&amount.value)?,
+        None => "-".to_string(),
+    };
+
+    let quantity = position.total_balance_crypto.to_string();
+
+    let value = format_price(&position.total_balance_fiat.to_string())?;
+
+    Ok(HoldingsRow {
+        ticker,
+        cost,
+        quantity,
+        value,
+    })
 }
 
 fn build_table(holdings: &[HoldingsRow]) {
@@ -253,7 +291,7 @@ fn crypto_positions(spot_positions: &[SpotPosition]) -> Vec<&SpotPosition> {
     for position in spot_positions {
         if position.is_cash {
             continue;
-        } 
+        }
 
         if position.asset.is_empty() {
             continue;
@@ -451,5 +489,74 @@ mod tests {
         let breakdown = parse_breakdown(body).unwrap().breakdown;
 
         assert!(crypto_positions(&breakdown.spot_positions).is_empty());
+    }
+
+    #[test]
+    fn equity_row_joins_the_ticker_and_average_cost() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+        let mut tickers = HashMap::new();
+        tickers.insert("v1:equity:::acme:".to_string(), "ACME".to_string());
+
+        let row = equity_row(
+            &breakdown.equity_positions[0],
+            &tickers,
+            &breakdown.spot_positions,
+        )
+        .unwrap();
+
+        assert_eq!(row.ticker, "ACME");
+        assert_eq!(row.cost, "$200.25");
+        assert_eq!(row.quantity, "2");
+        assert_eq!(row.value, "$401.00");
+    }
+
+    #[test]
+    fn equity_row_shows_dashes_when_the_joins_find_nothing() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+        let tickers = HashMap::new();
+
+        // initech has no order in the map and no twin in spot_positions
+        let row = equity_row(
+            &breakdown.equity_positions[2],
+            &tickers,
+            &breakdown.spot_positions,
+        )
+        .unwrap();
+
+        assert_eq!(row.ticker, "-");
+        assert_eq!(row.cost, "-");
+    }
+
+    #[test]
+    fn crypto_row_uses_the_spot_position_fields() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+        let crypto = crypto_positions(&breakdown.spot_positions);
+
+        let row = crypto_row(crypto[0]).unwrap();
+
+        assert_eq!(row.ticker, "BTC");
+        assert_eq!(row.cost, "$60000.00");
+        assert_eq!(row.quantity, "0.0005");
+        assert_eq!(row.value, "$30.00");
+    }
+
+    #[test]
+    fn crypto_row_shows_a_dash_without_an_average_cost() {
+        let body = r#"{ "breakdown": {
+            "equity_positions": [],
+            "spot_positions": [
+                { "asset": "BTC", "is_cash": false, "account_uuid": "account-btc",
+                "total_balance_crypto": 0.0005, "total_balance_fiat": 30.00,
+                "average_entry_price": null }
+            ]
+        } }"#;
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
+
+        assert_eq!(row.cost, "-");
     }
 }
