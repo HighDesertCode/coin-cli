@@ -21,6 +21,7 @@ rustc-ice-*.txt
 
 # Potential API keys
 *key*
+!*.rs
 
 # Private scratchpad directory
 coin-private/
