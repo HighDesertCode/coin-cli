@@ -13,12 +13,13 @@ fn main() -> anyhow::Result<()> {
             verify,
         } => commands::auth::run(path.as_deref(), force, verify),
         cli::Command::Orders {
+            asset,
             limit,
             side,
             ticker,
             since,
             until,
-        } => commands::orders::run(limit, side, ticker, since, until),
-        cli::Command::Holdings => commands::holdings::run(),
+        } => commands::orders::run(asset, limit, side, ticker, since, until),
+        cli::Command::Holdings { asset } => commands::holdings::run(asset),
     }
 }

@@ -3,6 +3,7 @@ use comfy_table::{Cell, Table};
 use serde::Deserialize;
 use std::collections::HashMap;
 
+use crate::cli::Asset;
 use crate::client::{Key, send_request};
 use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
 use crate::keystore::load_key;
@@ -35,6 +36,8 @@ struct Portfolio {
     kind: String,
 }
 
+/// A stock holding, from `equity_positions` in the portfolio breakdown.
+/// Has no average cost; that comes from the matching `SpotPosition`.
 #[derive(Deserialize)]
 struct EquityPosition {
     cbrn: String,
@@ -43,10 +46,18 @@ struct EquityPosition {
     total_balance_fiat: Amount,
 }
 
+/// An entry in `spot_positions`, which mixes three kinds:
+/// crypto (`asset` set, `is_cash` false), cash (`is_cash` true),
+/// and a second copy of each stock (`asset` empty), matched to its
+/// `EquityPosition` by `account_uuid` and used only for the average cost.
 #[derive(Deserialize)]
 struct SpotPosition {
     account_uuid: String,
     average_entry_price: Option<Amount>,
+    asset: String,
+    is_cash: bool,
+    total_balance_crypto: f64,
+    total_balance_fiat: f64,
 }
 
 #[derive(Deserialize)]
@@ -57,11 +68,11 @@ struct Amount {
 struct HoldingsRow {
     ticker: String,
     cost: String,
-    shares: String,
+    quantity: String,
     value: String,
 }
 
-pub fn run() -> Result<()> {
+pub fn run(asset: Option<Asset>) -> Result<()> {
     let api_key = load_key()?;
 
     // first, list Portfolios (GET /portfolios), to find the default portfolio's uuid
@@ -75,34 +86,46 @@ pub fn run() -> Result<()> {
     let breakdown = parse_breakdown(&breakdown_body)?.breakdown;
 
     // third, fetch orders page by page → cbrn → ticker map
+    // (skipped for --asset crypto, which needs no tickers)
     let needed: Vec<&str> = breakdown
         .equity_positions
         .iter()
         .map(|position| position.cbrn.as_str())
         .collect();
-    let tickers = fetch_tickers(&api_key, &needed)?;
+
+    let tickers = if matches!(asset, Some(Asset::Crypto)) {
+        HashMap::new()
+    } else {
+        fetch_tickers(&api_key, &needed)?
+    };
 
     // fourth, one row per holding
     let mut rows: Vec<HoldingsRow> = Vec::new();
 
-    for holding in &breakdown.equity_positions {
-        let ticker = tickers.get(&holding.cbrn).map_or("-", String::as_str);
+    match asset {
+        Some(Asset::Crypto) => {
+            for position in crypto_positions(&breakdown.spot_positions) {
+                rows.push(crypto_row(position)?);
+            }
+        }
+        Some(Asset::Equity) => {
+            for holding in &breakdown.equity_positions {
+                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
 
-        let cost = match find_average_cost(&breakdown.spot_positions, &holding.account_uuid) {
-            Some(raw) => format_price(raw)?,
-            None => "-".to_string(),
-        };
+                rows.push(equity_rows);
+            }
+        }
+        None => {
+            for position in crypto_positions(&breakdown.spot_positions) {
+                rows.push(crypto_row(position)?);
+            }
 
-        let shares = holding.total_balance_equity.value.clone();
+            for holding in &breakdown.equity_positions {
+                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
 
-        let value = format_price(&holding.total_balance_fiat.value)?;
-
-        rows.push(HoldingsRow {
-            ticker: ticker.to_string(),
-            cost,
-            shares,
-            value,
-        });
+                rows.push(equity_rows);
+            }
+        }
     }
 
     if rows.is_empty() {
@@ -114,18 +137,64 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
+/// Builds the table row for one stock.
+/// `spot_positions` is only used to look up the stock's average cost.
+fn equity_row(
+    holding: &EquityPosition,
+    tickers: &HashMap<String, String>,
+    spot_positions: &[SpotPosition],
+) -> Result<HoldingsRow> {
+    let ticker = tickers.get(&holding.cbrn).map_or("-", String::as_str);
+
+    let cost = match find_average_cost(spot_positions, &holding.account_uuid) {
+        Some(raw) => format_price(raw)?,
+        None => "-".to_string(),
+    };
+
+    let quantity = holding.total_balance_equity.value.clone();
+
+    let value = format_price(&holding.total_balance_fiat.value)?;
+
+    Ok(HoldingsRow {
+        ticker: ticker.to_string(),
+        cost,
+        quantity,
+        value,
+    })
+}
+
+fn crypto_row(position: &SpotPosition) -> Result<HoldingsRow> {
+    let ticker = position.asset.clone();
+
+    let cost = match &position.average_entry_price {
+        Some(amount) => format_price(&amount.value)?,
+        None => "-".to_string(),
+    };
+
+    let quantity = position.total_balance_crypto.to_string();
+
+    let value = format_price(&position.total_balance_fiat.to_string())?;
+
+    Ok(HoldingsRow {
+        ticker,
+        cost,
+        quantity,
+        value,
+    })
+}
+
 fn build_table(holdings: &[HoldingsRow]) {
     let mut table = Table::new();
 
     table
         .load_style(TABLE_STYLE)
-        .set_header(table_headers(&["TICKER", "AVG COST", "SHARES", "VALUE"]));
+        .set_header(table_headers(&["TICKER", "AVG COST", "QTY", "VALUE"]));
 
     for holding in holdings {
         table.add_row(vec![
             Cell::new(&holding.ticker).fg(MAIN_COLOR),
             Cell::new(&holding.cost),
-            Cell::new(&holding.shares),
+            Cell::new(&holding.quantity),
             Cell::new(&holding.value),
         ]);
     }
@@ -188,13 +257,21 @@ fn format_price(raw: &str) -> Result<String> {
         .parse()
         .with_context(|| format!("invalid price: {raw}"))?;
 
-    Ok(format!("${price:.2}"))
+    if price >= 1.0 {
+        Ok(format!("${price:.2}"))
+    } else {
+        Ok(format!("${price:.6}"))
+    }
 }
 
 fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
     for order in orders {
-        let ticker = &order.product_details.equity_details.ticker;
-        let cbrn = &order.product_details.equity_details.base_cbrn;
+        let Some(product_details) = &order.product_details else {
+            continue;
+        };
+
+        let ticker = &product_details.equity_details.ticker;
+        let cbrn = &product_details.equity_details.base_cbrn;
 
         tickers
             .entry(cbrn.clone())
@@ -202,6 +279,11 @@ fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
     }
 }
 
+/// Builds a map from each stock's `cbrn` to its ticker.
+/// The portfolio breakdown identifies a stock only by its `cbrn`, so the
+/// ticker is looked up from the equity order history, page by page, until
+/// every `cbrn` in `needed` has one. Crypto positions carry their own name
+/// and need no lookup.
 fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, String>> {
     let mut tickers = HashMap::new();
     let mut cursor = String::new();
@@ -236,6 +318,28 @@ fn fetch_tickers(api_key: &Key, needed: &[&str]) -> Result<HashMap<String, Strin
     }
 
     Ok(tickers)
+}
+
+fn crypto_positions(spot_positions: &[SpotPosition]) -> Vec<&SpotPosition> {
+    let mut crypto_list = Vec::new();
+
+    for position in spot_positions {
+        if position.is_cash {
+            continue;
+        }
+
+        if position.asset.is_empty() {
+            continue;
+        }
+
+        if position.total_balance_crypto == 0.0 {
+            continue;
+        }
+
+        crypto_list.push(position);
+    }
+
+    crypto_list
 }
 
 #[cfg(test)]
@@ -305,7 +409,7 @@ mod tests {
         let breakdown = parse_breakdown(body).unwrap().breakdown;
 
         assert_eq!(breakdown.equity_positions.len(), 3);
-        assert_eq!(breakdown.spot_positions.len(), 3);
+        assert_eq!(breakdown.spot_positions.len(), 5);
         assert_eq!(breakdown.equity_positions[0].cbrn, "v1:equity:::acme:");
         assert_eq!(
             breakdown.equity_positions[1].total_balance_equity.value,
@@ -338,7 +442,9 @@ mod tests {
         let body = r#"{ "breakdown": {
         "equity_positions": [],
         "spot_positions": [
-            { "account_uuid": "account-acme", "average_entry_price": null }
+            { "asset": "", "is_cash": false, "account_uuid": "account-acme",
+              "total_balance_crypto": 2, "total_balance_fiat": 401.00,
+              "average_entry_price": null }
         ]
     } }"#;
         let breakdown = parse_breakdown(body).unwrap().breakdown;
@@ -372,9 +478,11 @@ mod tests {
         let body = r#"{ "has_next": false, "cursor": "", "orders": [
             { "side": "BUY", "filled_value": "10", "filled_size": "1",
             "created_time": "2026-01-02T00:00:00Z", "order_type": "MARKET",
+            "product_id": "first-product-id",
             "product_details": { "equity_details": { "ticker": "FIRST", "base_cbrn": "v1:equity:::same:" } } },
             { "side": "BUY", "filled_value": "10", "filled_size": "1",
             "created_time": "2026-01-01T00:00:00Z", "order_type": "MARKET",
+            "product_id": "second-product-id",
             "product_details": { "equity_details": { "ticker": "SECOND", "base_cbrn": "v1:equity:::same:" } } }
         ] }"#;
         let parsed = parse_orders(body).unwrap();
@@ -387,5 +495,114 @@ mod tests {
             tickers.get("v1:equity:::same:").map(String::as_str),
             Some("FIRST")
         );
+    }
+
+    #[test]
+    fn crypto_positions_keeps_only_crypto_with_a_balance() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let crypto = crypto_positions(&breakdown.spot_positions);
+
+        assert_eq!(crypto.len(), 1);
+        assert_eq!(crypto[0].asset, "BTC");
+    }
+
+    #[test]
+    fn crypto_positions_is_empty_without_crypto() {
+        let body = r#"{ "breakdown": {
+            "equity_positions": [],
+            "spot_positions": [
+                { "asset": "", "is_cash": false, "account_uuid": "account-acme",
+                "total_balance_crypto": 2, "total_balance_fiat": 401.00,
+                "average_entry_price": null },
+                { "asset": "USD", "is_cash": true, "account_uuid": "account-usd",
+                "total_balance_crypto": 150.25, "total_balance_fiat": 150.25,
+                "average_entry_price": null }
+            ]
+        } }"#;
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        assert!(crypto_positions(&breakdown.spot_positions).is_empty());
+    }
+
+    #[test]
+    fn equity_row_joins_the_ticker_and_average_cost() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+        let mut tickers = HashMap::new();
+        tickers.insert("v1:equity:::acme:".to_string(), "ACME".to_string());
+
+        let row = equity_row(
+            &breakdown.equity_positions[0],
+            &tickers,
+            &breakdown.spot_positions,
+        )
+        .unwrap();
+
+        assert_eq!(row.ticker, "ACME");
+        assert_eq!(row.cost, "$200.25");
+        assert_eq!(row.quantity, "2");
+        assert_eq!(row.value, "$401.00");
+    }
+
+    #[test]
+    fn equity_row_shows_dashes_when_the_joins_find_nothing() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+        let tickers = HashMap::new();
+
+        // initech has no order in the map and no twin in spot_positions
+        let row = equity_row(
+            &breakdown.equity_positions[2],
+            &tickers,
+            &breakdown.spot_positions,
+        )
+        .unwrap();
+
+        assert_eq!(row.ticker, "-");
+        assert_eq!(row.cost, "-");
+    }
+
+    #[test]
+    fn crypto_row_uses_the_spot_position_fields() {
+        let body = include_str!("../../tests/fixtures/breakdown.json");
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+        let crypto = crypto_positions(&breakdown.spot_positions);
+
+        let row = crypto_row(crypto[0]).unwrap();
+
+        assert_eq!(row.ticker, "BTC");
+        assert_eq!(row.cost, "$60000.00");
+        assert_eq!(row.quantity, "0.0005");
+        assert_eq!(row.value, "$30.00");
+    }
+
+    #[test]
+    fn crypto_row_shows_a_dash_without_an_average_cost() {
+        let body = r#"{ "breakdown": {
+            "equity_positions": [],
+            "spot_positions": [
+                { "asset": "BTC", "is_cash": false, "account_uuid": "account-btc",
+                "total_balance_crypto": 0.0005, "total_balance_fiat": 30.00,
+                "average_entry_price": null }
+            ]
+        } }"#;
+        let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+        let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
+
+        assert_eq!(row.cost, "-");
+    }
+
+    #[test]
+    fn format_price_keeps_small_prices_readable() {
+        assert_eq!(format_price("0.00002").unwrap(), "$0.000020");
+    }
+
+    #[test]
+    fn format_price_uses_two_decimals_from_one_dollar_up() {
+        assert_eq!(format_price("1").unwrap(), "$1.00");
+        assert_eq!(format_price("60000").unwrap(), "$60000.00");
     }
 }

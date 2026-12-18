@@ -4,7 +4,7 @@ use jiff::civil::Date;
 use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 
-use crate::cli::Side;
+use crate::cli::{Asset, Side};
 use crate::client::send_request;
 use crate::keystore::load_key;
 use crate::style::{
@@ -29,9 +29,22 @@ pub(crate) struct Order {
     filled_value: String,
     filled_size: String,
     created_time: Timestamp,
+    product_id: String,
     #[serde(rename = "order_type")]
     typing: String,
-    pub(crate) product_details: ProductDetails,
+    pub(crate) product_details: Option<ProductDetails>,
+}
+
+impl Order {
+    fn ticker(&self) -> &str {
+        if let Some(product_details) = &self.product_details {
+            &product_details.equity_details.ticker
+        } else if let Some((before, _after)) = self.product_id.split_once('-') {
+            before
+        } else {
+            &self.product_id
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -46,6 +59,7 @@ pub(crate) struct EquityDetails {
 }
 
 pub(crate) fn run(
+    asset: Option<Asset>,
     limit: u32,
     side: Option<Side>,
     ticker: Option<String>,
@@ -55,8 +69,6 @@ pub(crate) fn run(
     let zone = TimeZone::system();
 
     let mut params: Vec<(&str, &str)> = Vec::new();
-
-    params.push(QUERY);
 
     // since flag
     let start: Option<String> = match since {
@@ -83,6 +95,11 @@ pub(crate) fn run(
     // side flag
     if let Some(side) = side {
         params.push(("order_side", side.side_filter()));
+    }
+
+    // asset flag
+    if let Some(asset) = asset {
+        params.push(("product_type", asset.asset_filter()));
     }
 
     let api_key = load_key()?;
@@ -112,6 +129,14 @@ pub(crate) fn run(
         } else {
             build_table(&orders);
 
+            match asset {
+                Some(Asset::Crypto) => {
+                    println!("Note: crypto bought outside Advanced Trade is not included");
+                }
+                Some(Asset::Equity) => {}
+                None => println!("Note: crypto bought outside Advanced Trade is not included"),
+            }
+
             if parsed.has_next {
                 println!("More orders exist than are shown.");
             }
@@ -137,11 +162,11 @@ fn build_table(orders: &[Order]) {
     let mut table = Table::new();
 
     table.load_style(TABLE_STYLE).set_header(table_headers(&[
-        "SIDE", "TICKER", "SHARES", "AMOUNT", "TYPE", "DATE",
+        "SIDE", "TICKER", "QTY", "AMOUNT", "TYPE", "DATE",
     ]));
 
     for order in orders {
-        let ticker = order.product_details.equity_details.ticker.as_str();
+        let ticker = order.ticker();
         let side_color = match order.side.as_str() {
             "BUY" => Color::Green,
             "SELL" => Color::Red,
@@ -167,12 +192,7 @@ fn filter_by_ticker(orders: Vec<Order>, ticker: &str) -> Vec<Order> {
     let mut matching: Vec<Order> = Vec::new();
 
     for order in orders {
-        if order
-            .product_details
-            .equity_details
-            .ticker
-            .eq_ignore_ascii_case(ticker)
-        {
+        if order.ticker().eq_ignore_ascii_case(ticker) {
             matching.push(order);
         }
     }
@@ -193,10 +213,7 @@ mod tests {
         assert_eq!(parsed.orders.len(), 2);
         assert_eq!(parsed.orders[0].side, "BUY");
         assert_eq!(parsed.orders[0].filled_size, "2");
-        assert_eq!(
-            parsed.orders[1].product_details.equity_details.ticker,
-            "GLOBX"
-        );
+        assert_eq!(parsed.orders[1].ticker(), "GLOBX");
         assert!(!parsed.has_next);
     }
 
@@ -239,7 +256,7 @@ mod tests {
         let orders = filter_by_ticker(parsed.orders, "ACME");
 
         assert_eq!(orders.len(), 1);
-        assert_eq!(orders[0].product_details.equity_details.ticker, "ACME");
+        assert_eq!(orders[0].ticker(), "ACME");
     }
 
     #[test]
@@ -267,6 +284,7 @@ mod tests {
         let body = r#"{ "has_next": false, "orders": [
             { "side": "BUY", "filled_value": "10", "filled_size": "1",
             "created_time": "yesterday", "order_type": "MARKET",
+            "product_id": "acme-product-id",
             "product_details": { "equity_details": { "ticker": "ACME", "base_cbrn": "v1:equity:::acme:" } } }
         ] }"#;
 
@@ -276,5 +294,53 @@ mod tests {
             err.to_string()
                 .contains("failed to parse the orders response")
         );
+    }
+
+    const CRYPTO_ORDER: &str = r#"{ "orders": [
+        { "side": "BUY", "filled_size": "0.001", "filled_value": "95.20",
+        "created_time": "2026-02-01T10:00:00Z", "order_type": "MARKET",
+        "product_type": "SPOT", "product_id": "BTC-USDC",
+        "product_details": null }
+    ], "has_next": false }"#;
+
+    #[test]
+    fn parses_a_crypto_order_without_product_details() {
+        let parsed = parse_orders(CRYPTO_ORDER).unwrap();
+
+        assert_eq!(parsed.orders.len(), 1);
+        assert!(parsed.orders[0].product_details.is_none());
+    }
+
+    #[test]
+    fn ticker_of_a_crypto_order_is_the_base_of_the_product_id() {
+        let parsed = parse_orders(CRYPTO_ORDER).unwrap();
+
+        assert_eq!(parsed.orders[0].ticker(), "BTC");
+    }
+
+    #[test]
+    fn ticker_of_an_equity_order_comes_from_the_equity_details() {
+        let body = include_str!("../../tests/fixtures/orders.json");
+        let parsed = parse_orders(body).unwrap();
+
+        assert_eq!(parsed.orders[0].ticker(), "ACME");
+        assert_eq!(parsed.orders[1].ticker(), "GLOBX");
+    }
+
+    #[test]
+    fn ticker_is_the_whole_product_id_when_it_has_no_dash() {
+        let body = CRYPTO_ORDER.replace("BTC-USDC", "BTC");
+        let parsed = parse_orders(&body).unwrap();
+
+        assert_eq!(parsed.orders[0].ticker(), "BTC");
+    }
+
+    #[test]
+    fn filter_by_ticker_matches_a_crypto_order() {
+        let parsed = parse_orders(CRYPTO_ORDER).unwrap();
+
+        let orders = filter_by_ticker(parsed.orders, "btc");
+
+        assert_eq!(orders.len(), 1);
     }
 }
