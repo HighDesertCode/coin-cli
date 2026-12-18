@@ -257,7 +257,11 @@ fn format_price(raw: &str) -> Result<String> {
         .parse()
         .with_context(|| format!("invalid price: {raw}"))?;
 
-    Ok(format!("${price:.2}"))
+    if price >= 1.0 {
+        Ok(format!("${price:.2}"))
+    } else {
+        Ok(format!("${price:.6}"))
+    }
 }
 
 fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
@@ -589,5 +593,16 @@ mod tests {
         let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
 
         assert_eq!(row.cost, "-");
+    }
+
+    #[test]
+    fn format_price_keeps_small_prices_readable() {
+        assert_eq!(format_price("0.00002").unwrap(), "$0.000020");
+    }
+
+    #[test]
+    fn format_price_uses_two_decimals_from_one_dollar_up() {
+        assert_eq!(format_price("1").unwrap(), "$1.00");
+        assert_eq!(format_price("60000").unwrap(), "$60000.00");
     }
 }
