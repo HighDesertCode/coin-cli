@@ -1,19 +1,6 @@
 use super::*;
 
 #[test]
-fn formats_price_with_two_decimals() {
-    assert_eq!(format_price("153.7275").unwrap(), "$153.73");
-    assert_eq!(format_price("4").unwrap(), "$4.00");
-}
-
-#[test]
-fn rejects_a_price_that_is_not_a_number() {
-    let err = format_price("abc").err().unwrap();
-
-    assert!(err.to_string().contains("invalid price: abc"));
-}
-
-#[test]
 fn parses_portfolios_response() {
     let body = include_str!("../../../tests/fixtures/portfolios.json");
     let parsed = parse_portfolios(body).unwrap();
@@ -247,15 +234,4 @@ fn crypto_row_shows_a_dash_without_an_average_cost() {
     let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
 
     assert_eq!(row.cost, "-");
-}
-
-#[test]
-fn format_price_keeps_small_prices_readable() {
-    assert_eq!(format_price("0.00002").unwrap(), "$0.000020");
-}
-
-#[test]
-fn format_price_uses_two_decimals_from_one_dollar_up() {
-    assert_eq!(format_price("1").unwrap(), "$1.00");
-    assert_eq!(format_price("60000").unwrap(), "$60000.00");
 }

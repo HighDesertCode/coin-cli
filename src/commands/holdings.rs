@@ -7,7 +7,7 @@ use crate::cli::Asset;
 use crate::client::{Key, send_request};
 use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
 use crate::keystore::load_key;
-use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, table_headers};
+use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, format_price, table_headers};
 
 const PAGE_SIZE: &str = "1000";
 const HOLDINGS_ENDPOINT: &str = "/api/v3/brokerage/portfolios";
@@ -250,18 +250,6 @@ fn find_average_cost<'a>(
         .find(|s| s.account_uuid == account_uuid)
         .and_then(|s| s.average_entry_price.as_ref())
         .map(|a| a.value.as_str())
-}
-
-fn format_price(raw: &str) -> Result<String> {
-    let price: f64 = raw
-        .parse()
-        .with_context(|| format!("invalid price: {raw}"))?;
-
-    if price >= 1.0 {
-        Ok(format!("${price:.2}"))
-    } else {
-        Ok(format!("${price:.6}"))
-    }
 }
 
 fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
