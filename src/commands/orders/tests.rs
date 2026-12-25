@@ -139,3 +139,14 @@ fn filter_by_ticker_matches_a_crypto_order() {
 
     assert_eq!(orders.len(), 1);
 }
+
+#[test]
+fn short_type_abbreviates_market_and_limit() {
+    assert_eq!(short_type("MARKET"), "MKT");
+    assert_eq!(short_type("LIMIT"), "LMT");
+}
+
+#[test]
+fn short_type_keeps_other_types_unchanged() {
+    assert_eq!(short_type("STOP_LIMIT"), "STOP_LIMIT");
+}

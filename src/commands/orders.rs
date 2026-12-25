@@ -8,7 +8,7 @@ use crate::cli::{Asset, Side};
 use crate::client::send_request;
 use crate::keystore::load_key;
 use crate::style::{
-    MAIN_COLOR, TABLE_STYLE, align_right, format_time, start_of_day, table_headers,
+    MAIN_COLOR, TABLE_STYLE, align_right, format_date, format_dollars, start_of_day, table_headers,
 };
 
 pub(crate) const ORDERS_ENDPOINT: &str = "/api/v3/brokerage/orders/historical/batch";
@@ -127,7 +127,7 @@ pub(crate) fn run(
                 println!("No orders to show");
             }
         } else {
-            build_table(&orders);
+            build_table(&orders)?;
 
             match asset {
                 Some(Asset::Crypto) => {
@@ -157,12 +157,12 @@ pub(crate) fn parse_orders(body: &str) -> Result<OrdersResponse> {
     Ok(response)
 }
 
-fn build_table(orders: &[Order]) {
+fn build_table(orders: &[Order]) -> Result<()> {
     let zone = TimeZone::system();
     let mut table = Table::new();
 
     table.load_style(TABLE_STYLE).set_header(table_headers(&[
-        "SIDE", "TICKER", "QTY", "AMOUNT", "TYPE", "DATE",
+        "SIDE", "TICKER", "QTY", "TOTAL", "TYPE", "DATE",
     ]));
 
     for order in orders {
@@ -177,15 +177,17 @@ fn build_table(orders: &[Order]) {
             Cell::new(&order.side).fg(side_color),
             Cell::new(ticker).fg(MAIN_COLOR),
             Cell::new(&order.filled_size),
-            Cell::new(&order.filled_value),
-            Cell::new(&order.typing),
-            Cell::new(format_time(order.created_time, &zone)).fg(Color::DarkGrey),
+            Cell::new(format_dollars(&order.filled_value)?),
+            Cell::new(short_type(&order.typing)),
+            Cell::new(format_date(order.created_time, &zone)).fg(Color::DarkGrey),
         ]);
     }
 
     align_right(&mut table, &[2, 3]);
 
     println!("{table}");
+
+    Ok(())
 }
 
 fn filter_by_ticker(orders: Vec<Order>, ticker: &str) -> Vec<Order> {
@@ -198,6 +200,14 @@ fn filter_by_ticker(orders: Vec<Order>, ticker: &str) -> Vec<Order> {
     }
 
     matching
+}
+
+fn short_type(order_type: &str) -> &str {
+    match order_type {
+        "MARKET" => "MKT",
+        "LIMIT" => "LMT",
+        _ => order_type,
+    }
 }
 
 #[cfg(test)]

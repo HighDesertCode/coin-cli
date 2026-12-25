@@ -1,10 +1,18 @@
 use super::*;
 
 #[test]
-fn formats_time_as_date_and_minutes() {
+fn formats_a_timestamp_as_a_date() {
     let timestamp: Timestamp = "2026-12-01T15:02:59.526255Z".parse().unwrap();
 
-    assert_eq!(format_time(timestamp, &TimeZone::UTC), "2026-12-01 15:02");
+    assert_eq!(format_date(timestamp, &TimeZone::UTC), "2026-12-01");
+}
+
+#[test]
+fn format_date_uses_the_day_in_the_given_zone() {
+    let timestamp: Timestamp = "2026-12-02T03:00:00Z".parse().unwrap();
+    let denver = jiff::tz::offset(-7).to_time_zone();
+
+    assert_eq!(format_date(timestamp, &denver), "2026-12-01");
 }
 
 #[test]
@@ -15,4 +23,47 @@ fn start_of_day_is_midnight_in_the_given_zone() {
     let start = start_of_day(date, &denver).unwrap();
 
     assert_eq!(start.to_string(), "2026-11-10T07:00:00Z");
+}
+
+#[test]
+fn format_dollars_always_shows_two_decimals() {
+    assert_eq!(format_dollars("75").unwrap(), "$75.00");
+    assert_eq!(format_dollars("200.50").unwrap(), "$200.50");
+    assert_eq!(format_dollars("0.5").unwrap(), "$0.50");
+}
+
+#[test]
+fn format_dollars_rounds_to_the_nearest_cent() {
+    assert_eq!(format_dollars("49.9987").unwrap(), "$50.00");
+}
+
+#[test]
+fn format_dollars_rejects_text_that_is_not_a_number() {
+    let err = format_dollars("abc").err().unwrap();
+
+    assert_eq!(err.to_string(), "invalid dollar amount: abc");
+}
+
+#[test]
+fn formats_price_with_two_decimals() {
+    assert_eq!(format_price("153.7275").unwrap(), "$153.73");
+    assert_eq!(format_price("4").unwrap(), "$4.00");
+}
+
+#[test]
+fn rejects_a_price_that_is_not_a_number() {
+    let err = format_price("abc").err().unwrap();
+
+    assert!(err.to_string().contains("invalid price: abc"));
+}
+
+#[test]
+fn format_price_keeps_small_prices_readable() {
+    assert_eq!(format_price("0.00002").unwrap(), "$0.000020");
+}
+
+#[test]
+fn format_price_uses_two_decimals_from_one_dollar_up() {
+    assert_eq!(format_price("1").unwrap(), "$1.00");
+    assert_eq!(format_price("60000").unwrap(), "$60000.00");
 }
