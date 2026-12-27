@@ -65,5 +65,24 @@ fn format_price_keeps_small_prices_readable() {
 #[test]
 fn format_price_uses_two_decimals_from_one_dollar_up() {
     assert_eq!(format_price("1").unwrap(), "$1.00");
-    assert_eq!(format_price("60000").unwrap(), "$60000.00");
+    assert_eq!(format_price("60000").unwrap(), "$60,000.00");
+}
+
+#[test]
+fn format_dollars_separates_thousands() {
+    assert_eq!(format_dollars("999.99").unwrap(), "$999.99");
+    assert_eq!(format_dollars("61250").unwrap(), "$61,250.00");
+    assert_eq!(format_dollars("1234567.891").unwrap(), "$1,234,567.89");
+}
+
+#[test]
+fn format_dollars_separates_after_rounding() {
+    assert_eq!(format_dollars("999.999").unwrap(), "$1,000.00");
+}
+
+#[test]
+fn add_separators_groups_digits_in_threes() {
+    assert_eq!(add_separators("999"), "999");
+    assert_eq!(add_separators("61250"), "61,250");
+    assert_eq!(add_separators("1234567"), "1,234,567");
 }

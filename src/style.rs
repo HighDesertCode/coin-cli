@@ -62,7 +62,31 @@ pub(crate) fn format_dollars(raw: &str) -> Result<String> {
         .parse()
         .with_context(|| format!("invalid dollar amount: {raw}"))?;
 
-    Ok(format!("${amount:.2}"))
+    let amount = format!("{amount:.2}");
+
+    let (dollars, cents) = amount
+        .split_once('.')
+        .context("failed to split amount at delimiter")?;
+
+    Ok(format!("${}.{}", add_separators(dollars), cents))
+}
+
+fn add_separators(digits: &str) -> String {
+    let mut amount = String::new();
+
+    let length = digits.len();
+
+    for (index, digit) in digits.chars().enumerate() {
+        let leftover = length - index;
+
+        if leftover % 3 == 0 && index != 0 {
+            amount.push(',');
+        }
+
+        amount.push(digit);
+    }
+
+    amount
 }
 
 #[cfg(test)]

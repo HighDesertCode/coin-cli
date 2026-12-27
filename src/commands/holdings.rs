@@ -7,7 +7,7 @@ use crate::cli::Asset;
 use crate::client::{Key, send_request};
 use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
 use crate::keystore::load_key;
-use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, format_price, table_headers};
+use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, format_dollars, format_price, table_headers};
 
 const PAGE_SIZE: &str = "1000";
 const HOLDINGS_ENDPOINT: &str = "/api/v3/brokerage/portfolios";
@@ -153,7 +153,7 @@ fn equity_row(
 
     let quantity = holding.total_balance_equity.value.clone();
 
-    let value = format_price(&holding.total_balance_fiat.value)?;
+    let value = format_dollars(&holding.total_balance_fiat.value)?;
 
     Ok(HoldingsRow {
         ticker: ticker.to_string(),
@@ -173,7 +173,7 @@ fn crypto_row(position: &SpotPosition) -> Result<HoldingsRow> {
 
     let quantity = position.total_balance_crypto.to_string();
 
-    let value = format_price(&position.total_balance_fiat.to_string())?;
+    let value = format_dollars(&position.total_balance_fiat.to_string())?;
 
     Ok(HoldingsRow {
         ticker,

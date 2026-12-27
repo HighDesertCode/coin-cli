@@ -214,7 +214,7 @@ fn crypto_row_uses_the_spot_position_fields() {
     let row = crypto_row(crypto[0]).unwrap();
 
     assert_eq!(row.ticker, "BTC");
-    assert_eq!(row.cost, "$60000.00");
+    assert_eq!(row.cost, "$60,000.00");
     assert_eq!(row.quantity, "0.0005");
     assert_eq!(row.value, "$30.00");
 }
@@ -234,4 +234,21 @@ fn crypto_row_shows_a_dash_without_an_average_cost() {
     let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
 
     assert_eq!(row.cost, "-");
+}
+
+#[test]
+fn crypto_row_shows_a_small_value_in_cents() {
+    let body = r#"{ "breakdown": {
+            "equity_positions": [],
+            "spot_positions": [
+                { "asset": "BTC", "is_cash": false, "account_uuid": "account-btc",
+                "total_balance_crypto": 0.00001, "total_balance_fiat": 0.5,
+                "average_entry_price": null }
+            ]
+        } }"#;
+    let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+    let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
+
+    assert_eq!(row.value, "$0.50");
 }
