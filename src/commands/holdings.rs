@@ -4,10 +4,12 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 use crate::cli::Asset;
-use crate::client::{Key, send_request};
+use crate::client::{Key, request_error, send_request};
 use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
 use crate::keystore::load_key;
-use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, table_headers};
+use crate::style::{
+    MAIN_COLOR, TABLE_STYLE, align_right, format_dollars, format_price, table_headers,
+};
 
 const PAGE_SIZE: &str = "1000";
 const HOLDINGS_ENDPOINT: &str = "/api/v3/brokerage/portfolios";
@@ -72,7 +74,7 @@ struct HoldingsRow {
     value: String,
 }
 
-pub fn run(asset: Option<Asset>) -> Result<()> {
+pub(crate) fn run(asset: Option<Asset>) -> Result<()> {
     let api_key = load_key()?;
 
     // first, list Portfolios (GET /portfolios), to find the default portfolio's uuid
@@ -99,34 +101,8 @@ pub fn run(asset: Option<Asset>) -> Result<()> {
         fetch_tickers(&api_key, &needed)?
     };
 
-    // fourth, one row per holding
-    let mut rows: Vec<HoldingsRow> = Vec::new();
-
-    match asset {
-        Some(Asset::Crypto) => {
-            for position in crypto_positions(&breakdown.spot_positions) {
-                rows.push(crypto_row(position)?);
-            }
-        }
-        Some(Asset::Equity) => {
-            for holding in &breakdown.equity_positions {
-                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
-
-                rows.push(equity_rows);
-            }
-        }
-        None => {
-            for position in crypto_positions(&breakdown.spot_positions) {
-                rows.push(crypto_row(position)?);
-            }
-
-            for holding in &breakdown.equity_positions {
-                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
-
-                rows.push(equity_rows);
-            }
-        }
-    }
+    // fourth, build the rows
+    let rows = build_rows(asset, &breakdown, &tickers)?;
 
     if rows.is_empty() {
         println!("No holdings to show");
@@ -153,7 +129,7 @@ fn equity_row(
 
     let quantity = holding.total_balance_equity.value.clone();
 
-    let value = format_price(&holding.total_balance_fiat.value)?;
+    let value = format_dollars(&holding.total_balance_fiat.value)?;
 
     Ok(HoldingsRow {
         ticker: ticker.to_string(),
@@ -173,7 +149,7 @@ fn crypto_row(position: &SpotPosition) -> Result<HoldingsRow> {
 
     let quantity = position.total_balance_crypto.to_string();
 
-    let value = format_price(&position.total_balance_fiat.to_string())?;
+    let value = format_dollars(&position.total_balance_fiat.to_string())?;
 
     Ok(HoldingsRow {
         ticker,
@@ -214,9 +190,7 @@ fn fetch(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<String> {
     if status.is_success() {
         Ok(body)
     } else {
-        bail!(
-            "GET {path} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
-        )
+        bail!(request_error(path, status, &body))
     }
 }
 
@@ -250,18 +224,6 @@ fn find_average_cost<'a>(
         .find(|s| s.account_uuid == account_uuid)
         .and_then(|s| s.average_entry_price.as_ref())
         .map(|a| a.value.as_str())
-}
-
-fn format_price(raw: &str) -> Result<String> {
-    let price: f64 = raw
-        .parse()
-        .with_context(|| format!("invalid price: {raw}"))?;
-
-    if price >= 1.0 {
-        Ok(format!("${price:.2}"))
-    } else {
-        Ok(format!("${price:.6}"))
-    }
 }
 
 fn collect_tickers(orders: &[Order], tickers: &mut HashMap<String, String>) {
@@ -340,6 +302,28 @@ fn crypto_positions(spot_positions: &[SpotPosition]) -> Vec<&SpotPosition> {
     }
 
     crypto_list
+}
+
+fn build_rows(
+    asset: Option<Asset>,
+    breakdown: &Breakdown,
+    tickers: &HashMap<String, String>,
+) -> Result<Vec<HoldingsRow>> {
+    let mut rows: Vec<HoldingsRow> = Vec::new();
+
+    if !matches!(asset, Some(Asset::Equity)) {
+        for position in crypto_positions(&breakdown.spot_positions) {
+            rows.push(crypto_row(position)?);
+        }
+    }
+
+    if !matches!(asset, Some(Asset::Crypto)) {
+        for holding in &breakdown.equity_positions {
+            rows.push(equity_row(holding, tickers, &breakdown.spot_positions)?);
+        }
+    }
+
+    Ok(rows)
 }
 
 #[cfg(test)]

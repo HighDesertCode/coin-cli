@@ -1,19 +1,6 @@
 use super::*;
 
 #[test]
-fn formats_price_with_two_decimals() {
-    assert_eq!(format_price("153.7275").unwrap(), "$153.73");
-    assert_eq!(format_price("4").unwrap(), "$4.00");
-}
-
-#[test]
-fn rejects_a_price_that_is_not_a_number() {
-    let err = format_price("abc").err().unwrap();
-
-    assert!(err.to_string().contains("invalid price: abc"));
-}
-
-#[test]
 fn parses_portfolios_response() {
     let body = include_str!("../../../tests/fixtures/portfolios.json");
     let parsed = parse_portfolios(body).unwrap();
@@ -227,7 +214,7 @@ fn crypto_row_uses_the_spot_position_fields() {
     let row = crypto_row(crypto[0]).unwrap();
 
     assert_eq!(row.ticker, "BTC");
-    assert_eq!(row.cost, "$60000.00");
+    assert_eq!(row.cost, "$60,000.00");
     assert_eq!(row.quantity, "0.0005");
     assert_eq!(row.value, "$30.00");
 }
@@ -250,12 +237,50 @@ fn crypto_row_shows_a_dash_without_an_average_cost() {
 }
 
 #[test]
-fn format_price_keeps_small_prices_readable() {
-    assert_eq!(format_price("0.00002").unwrap(), "$0.000020");
+fn crypto_row_shows_a_small_value_in_cents() {
+    let body = r#"{ "breakdown": {
+            "equity_positions": [],
+            "spot_positions": [
+                { "asset": "BTC", "is_cash": false, "account_uuid": "account-btc",
+                "total_balance_crypto": 0.00001, "total_balance_fiat": 0.5,
+                "average_entry_price": null }
+            ]
+        } }"#;
+    let breakdown = parse_breakdown(body).unwrap().breakdown;
+
+    let row = crypto_row(&breakdown.spot_positions[0]).unwrap();
+
+    assert_eq!(row.value, "$0.50");
+}
+
+fn row_tickers(asset: Option<Asset>) -> Vec<String> {
+    let body = include_str!("../../../tests/fixtures/breakdown.json");
+    let breakdown = parse_breakdown(body).unwrap().breakdown;
+    let tickers = HashMap::from([
+        ("v1:equity:::acme:".to_string(), "ACME".to_string()),
+        ("v1:equity:::globx:".to_string(), "GLOBX".to_string()),
+        ("v1:equity:::initech:".to_string(), "INITECH".to_string()),
+    ]);
+
+    let rows = build_rows(asset, &breakdown, &tickers).unwrap();
+
+    rows.into_iter().map(|row| row.ticker).collect()
 }
 
 #[test]
-fn format_price_uses_two_decimals_from_one_dollar_up() {
-    assert_eq!(format_price("1").unwrap(), "$1.00");
-    assert_eq!(format_price("60000").unwrap(), "$60000.00");
+fn build_rows_shows_only_crypto() {
+    assert_eq!(row_tickers(Some(Asset::Crypto)), ["BTC"]);
+}
+
+#[test]
+fn build_rows_shows_only_equity() {
+    assert_eq!(
+        row_tickers(Some(Asset::Equity)),
+        ["ACME", "GLOBX", "INITECH"]
+    );
+}
+
+#[test]
+fn build_rows_shows_crypto_then_equity_by_default() {
+    assert_eq!(row_tickers(None), ["BTC", "ACME", "GLOBX", "INITECH"]);
 }

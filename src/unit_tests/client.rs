@@ -103,3 +103,23 @@ fn build_query_joins_params_with_ampersand() {
 
     assert_eq!(query, "?status=open&tag=home");
 }
+
+#[test]
+fn request_error_shows_the_status_and_body() {
+    let message = request_error("/orders", StatusCode::BAD_REQUEST, "bad limit");
+
+    assert_eq!(
+        message,
+        "GET /orders failed with 400 Bad Request\nresponse body: bad limit"
+    );
+}
+
+#[test]
+fn request_error_adds_the_verify_hint_for_401_and_403() {
+    for status in [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN] {
+        let message = request_error("/orders", status, "denied");
+
+        assert!(message.contains("response body: denied"));
+        assert!(message.ends_with("\n\nCheck the API key with 'coin auth --verify'"));
+    }
+}

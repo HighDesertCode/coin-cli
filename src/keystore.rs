@@ -90,7 +90,7 @@ pub(crate) fn load_key() -> Result<Key> {
     Ok(api_key)
 }
 
-pub fn save_key(content: &str, force: bool) -> Result<PathBuf> {
+pub(crate) fn save_key(content: &str, force: bool) -> Result<PathBuf> {
     let dest = config_path()?;
 
     write_key(&dest, content, force)?;

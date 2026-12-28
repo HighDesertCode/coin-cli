@@ -17,7 +17,7 @@ struct PermissionsResponse {
     can_transfer: bool,
 }
 
-pub fn run(path: Option<&Path>, force: bool, verify: bool) -> Result<()> {
+pub(crate) fn run(path: Option<&Path>, force: bool, verify: bool) -> Result<()> {
     if verify {
         return flag_verify();
     }
