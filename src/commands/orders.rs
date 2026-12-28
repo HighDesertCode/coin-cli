@@ -5,7 +5,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde::Deserialize;
 
 use crate::cli::{Asset, Side};
-use crate::client::send_request;
+use crate::client::{request_error, send_request};
 use crate::keystore::load_key;
 use crate::style::{
     MAIN_COLOR, TABLE_STYLE, align_right, format_date, format_dollars, start_of_day, table_headers,
@@ -142,9 +142,7 @@ pub(crate) fn run(
             }
         }
     } else {
-        bail!(
-            "GET {ORDERS_ENDPOINT} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
-        );
+        bail!(request_error(ORDERS_ENDPOINT, status, &body));
     }
 
     Ok(())

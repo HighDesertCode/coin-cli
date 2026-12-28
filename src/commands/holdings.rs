@@ -4,10 +4,12 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 use crate::cli::Asset;
-use crate::client::{Key, send_request};
+use crate::client::{Key, request_error, send_request};
 use crate::commands::orders::{ORDERS_ENDPOINT, Order, QUERY, parse_orders};
 use crate::keystore::load_key;
-use crate::style::{MAIN_COLOR, TABLE_STYLE, align_right, format_dollars, format_price, table_headers};
+use crate::style::{
+    MAIN_COLOR, TABLE_STYLE, align_right, format_dollars, format_price, table_headers,
+};
 
 const PAGE_SIZE: &str = "1000";
 const HOLDINGS_ENDPOINT: &str = "/api/v3/brokerage/portfolios";
@@ -214,9 +216,7 @@ fn fetch(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<String> {
     if status.is_success() {
         Ok(body)
     } else {
-        bail!(
-            "GET {path} failed with {status}\nresponse body: {body}\n\nCheck permissions with 'coin auth --verify'"
-        )
+        bail!(request_error(path, status, &body))
     }
 }
 

@@ -2,6 +2,7 @@ use anyhow::{Context, Result, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::pkcs8::EncodePrivateKey;
+use reqwest::StatusCode;
 use reqwest::blocking::Response;
 
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -100,6 +101,16 @@ pub fn parse_key(content: &str) -> Result<Key> {
     decoded_bytes(&key)?;
 
     Ok(key)
+}
+
+pub fn request_error(path: &str, status: StatusCode, body: &str) -> String {
+    let mut message = format!("GET {path} failed with {status}\nresponse body: {body}");
+
+    if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+        message.push_str("\n\nCheck the API key with 'coin auth --verify'");
+    }
+
+    message
 }
 
 #[cfg(test)]
