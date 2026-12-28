@@ -68,7 +68,11 @@ pub(crate) fn format_dollars(raw: &str) -> Result<String> {
         .split_once('.')
         .context("failed to split amount at delimiter")?;
 
-    Ok(format!("${}.{}", add_separators(dollars), cents))
+    let (sign, dollars) = match dollars.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", dollars),
+    };
+    Ok(format!("{sign}${}.{}", add_separators(dollars), cents))
 }
 
 fn add_separators(digits: &str) -> String {

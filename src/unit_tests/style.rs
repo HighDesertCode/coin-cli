@@ -86,3 +86,9 @@ fn add_separators_groups_digits_in_threes() {
     assert_eq!(add_separators("61250"), "61,250");
     assert_eq!(add_separators("1234567"), "1,234,567");
 }
+
+#[test]
+fn format_dollars_puts_the_minus_sign_first() {
+    assert_eq!(format_dollars("-123.45").unwrap(), "-$123.45");
+    assert_eq!(format_dollars("-1234.5").unwrap(), "-$1,234.50");
+}
