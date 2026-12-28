@@ -252,3 +252,35 @@ fn crypto_row_shows_a_small_value_in_cents() {
 
     assert_eq!(row.value, "$0.50");
 }
+
+fn row_tickers(asset: Option<Asset>) -> Vec<String> {
+    let body = include_str!("../../../tests/fixtures/breakdown.json");
+    let breakdown = parse_breakdown(body).unwrap().breakdown;
+    let tickers = HashMap::from([
+        ("v1:equity:::acme:".to_string(), "ACME".to_string()),
+        ("v1:equity:::globx:".to_string(), "GLOBX".to_string()),
+        ("v1:equity:::initech:".to_string(), "INITECH".to_string()),
+    ]);
+
+    let rows = build_rows(asset, &breakdown, &tickers).unwrap();
+
+    rows.into_iter().map(|row| row.ticker).collect()
+}
+
+#[test]
+fn build_rows_shows_only_crypto() {
+    assert_eq!(row_tickers(Some(Asset::Crypto)), ["BTC"]);
+}
+
+#[test]
+fn build_rows_shows_only_equity() {
+    assert_eq!(
+        row_tickers(Some(Asset::Equity)),
+        ["ACME", "GLOBX", "INITECH"]
+    );
+}
+
+#[test]
+fn build_rows_shows_crypto_then_equity_by_default() {
+    assert_eq!(row_tickers(None), ["BTC", "ACME", "GLOBX", "INITECH"]);
+}

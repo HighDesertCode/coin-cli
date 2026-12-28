@@ -101,34 +101,8 @@ pub(crate) fn run(asset: Option<Asset>) -> Result<()> {
         fetch_tickers(&api_key, &needed)?
     };
 
-    // fourth, one row per holding
-    let mut rows: Vec<HoldingsRow> = Vec::new();
-
-    match asset {
-        Some(Asset::Crypto) => {
-            for position in crypto_positions(&breakdown.spot_positions) {
-                rows.push(crypto_row(position)?);
-            }
-        }
-        Some(Asset::Equity) => {
-            for holding in &breakdown.equity_positions {
-                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
-
-                rows.push(equity_rows);
-            }
-        }
-        None => {
-            for position in crypto_positions(&breakdown.spot_positions) {
-                rows.push(crypto_row(position)?);
-            }
-
-            for holding in &breakdown.equity_positions {
-                let equity_rows = (equity_row(holding, &tickers, &breakdown.spot_positions))?;
-
-                rows.push(equity_rows);
-            }
-        }
-    }
+    // fourth, build the rows
+    let rows = build_rows(asset, &breakdown, &tickers)?;
 
     if rows.is_empty() {
         println!("No holdings to show");
@@ -328,6 +302,28 @@ fn crypto_positions(spot_positions: &[SpotPosition]) -> Vec<&SpotPosition> {
     }
 
     crypto_list
+}
+
+fn build_rows(
+    asset: Option<Asset>,
+    breakdown: &Breakdown,
+    tickers: &HashMap<String, String>,
+) -> Result<Vec<HoldingsRow>> {
+    let mut rows: Vec<HoldingsRow> = Vec::new();
+
+    if !matches!(asset, Some(Asset::Equity)) {
+        for position in crypto_positions(&breakdown.spot_positions) {
+            rows.push(crypto_row(position)?);
+        }
+    }
+
+    if !matches!(asset, Some(Asset::Crypto)) {
+        for holding in &breakdown.equity_positions {
+            rows.push(equity_row(holding, tickers, &breakdown.spot_positions)?);
+        }
+    }
+
+    Ok(rows)
 }
 
 #[cfg(test)]
