@@ -74,7 +74,7 @@ struct HoldingsRow {
     value: String,
 }
 
-pub fn run(asset: Option<Asset>) -> Result<()> {
+pub(crate) fn run(asset: Option<Asset>) -> Result<()> {
     let api_key = load_key()?;
 
     // first, list Portfolios (GET /portfolios), to find the default portfolio's uuid

@@ -19,7 +19,7 @@ struct Claims {
 }
 
 #[derive(serde::Deserialize)]
-pub struct Key {
+pub(crate) struct Key {
     id: String,
     #[serde(rename = "privateKey")]
     private_key: String,
@@ -80,7 +80,7 @@ fn build_query(params: &[(&str, &str)]) -> String {
     format!("?{}", pieces.join("&"))
 }
 
-pub fn send_request(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<Response> {
+pub(crate) fn send_request(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Result<Response> {
     let token =
         build_jwt(api_key, "GET", path).context("cdp_api_key.json is not a valid CDP key file")?;
 
@@ -95,7 +95,7 @@ pub fn send_request(api_key: &Key, path: &str, params: &[(&str, &str)]) -> Resul
     Ok(response)
 }
 
-pub fn parse_key(content: &str) -> Result<Key> {
+pub(crate) fn parse_key(content: &str) -> Result<Key> {
     let key: Key = serde_json::from_str(content).context("not a valid key format")?;
 
     decoded_bytes(&key)?;
@@ -103,7 +103,7 @@ pub fn parse_key(content: &str) -> Result<Key> {
     Ok(key)
 }
 
-pub fn request_error(path: &str, status: StatusCode, body: &str) -> String {
+pub(crate) fn request_error(path: &str, status: StatusCode, body: &str) -> String {
     let mut message = format!("GET {path} failed with {status}\nresponse body: {body}");
 
     if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {

@@ -10,13 +10,13 @@ use std::path::PathBuf;
     about,
     help_template = "coin {version}\n{about}\n\n{usage-heading} {usage}\n\n{all-args}{after-help}"
 )]
-pub struct Cli {
+pub(crate) struct Cli {
     #[command(subcommand)]
-    pub command: Command,
+    pub(crate) command: Command,
 }
 
 #[derive(Subcommand)]
-pub enum Command {
+pub(crate) enum Command {
     /// Save or verify the Coinbase API key
     #[command(group(ArgGroup::new("action").required(true).args(["path", "verify"])))]
     Auth {
@@ -81,7 +81,7 @@ pub(crate) enum Asset {
 }
 
 impl Asset {
-    pub fn asset_filter(self) -> &'static str {
+    pub(crate) fn asset_filter(self) -> &'static str {
         match self {
             Asset::Crypto => "SPOT",
             Asset::Equity => "EQUITY",
@@ -91,14 +91,14 @@ impl Asset {
 
 // The order side to show, for `--side`
 #[derive(Clone, Copy, ValueEnum)]
-pub enum Side {
+pub(crate) enum Side {
     Buy,
     Sell,
 }
 
 impl Side {
     // The value Coinbase expects for the `order_side` parameter
-    pub fn side_filter(self) -> &'static str {
+    pub(crate) fn side_filter(self) -> &'static str {
         match self {
             Side::Buy => "BUY",
             Side::Sell => "SELL",

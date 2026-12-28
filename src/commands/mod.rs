@@ -1,3 +1,3 @@
-pub mod auth;
-pub mod holdings;
-pub mod orders;
+pub(crate) mod auth;
+pub(crate) mod holdings;
+pub(crate) mod orders;
